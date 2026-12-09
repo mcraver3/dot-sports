@@ -5,12 +5,12 @@
 
 // Version check: when you open the app (or every few minutes), ask the site which version is current.
 // If it's newer than what's running, reload so changes show up without closing the app.
-const APP_VERSION = '9';
+const APP_VERSION = '10';
 async function checkForUpdate() {
   try {
     const r = await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' });
     const v = (await r.text()).trim();
-    if (v && v !== APP_VERSION && sessionStorage.getItem('reloadedFor') !== v) { sessionStorage.setItem('reloadedFor', v); location.reload(); }
+    if (v && v !== APP_VERSION && sessionStorage.getItem('reloadedFor') !== v) { sessionStorage.setItem('reloadedFor', v); const u = new URL(location.href); u.searchParams.set('r', Date.now()); location.replace(u.href); }
   } catch (e) {}
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForUpdate(); });
@@ -323,7 +323,7 @@ function HomeScreen() {
         } else next = `<div class="nx">Season over</div>`;
         return `<div class="team" data-team="${esc(t.id)}" data-league="${lg.key}"><img src="${esc(t.logo || '')}" alt=""><div><div class="tn">${esc(t.displayName)}</div><div class="ts">${esc(lg.name)} · ${esc(t.recordSummary || '')}${t.standingSummary ? ' · ' + esc(t.standingSummary) : ''}</div></div>${next}</div>`;
       }).join('') + `</div>`;
-      html += `<div class="updated">Updated ${time(new Date())}</div>`;
+      html += `<div class="updated">Updated ${time(new Date())} · version ${APP_VERSION}</div>`;
       $('.hbody', el).innerHTML = html;
     } catch (e) {
       $('.hbody', el).innerHTML = `<div class="empty">Offline. Check your connection.</div>`;

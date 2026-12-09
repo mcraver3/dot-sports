@@ -1,13 +1,13 @@
-/* Network first, so every launch gets the newest version; falls back to the last copy when offline. */
-const CACHE = 'dotsports-v2';
-self.addEventListener('install', e => self.skipWaiting());
-self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
-self.addEventListener('fetch', e => {
-  const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.endsWith('version.txt')) return;   // ESPN data goes straight to ESPN
-  e.respondWith(
-    fetch(e.request, { cache: 'no-cache' })
-      .then(r => { const c = r.clone(); caches.open(CACHE).then(cache => cache.put(e.request, c)); return r; })
-      .catch(() => caches.match(e.request))
-  );
-});
+/* dot sports service worker — kept deliberately simple.
+   It caches nothing. When a new version of this file arrives, it clears any old caches
+   and reloads open copies of the app with a fresh address, so updates always show. */
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', e => e.waitUntil((async () => {
+  for (const k of await caches.keys()) await caches.delete(k);
+  await self.clients.claim();
+  for (const c of await self.clients.matchAll({ type: 'window' })) {
+    const u = new URL(c.url); u.searchParams.set('r', Date.now());
+    try { await c.navigate(u.href); } catch (err) {}
+  }
+})()));
+// no fetch handler: every request goes straight to the network

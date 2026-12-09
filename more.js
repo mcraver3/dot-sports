@@ -123,4 +123,4 @@ push('standings', StandingsScreen(), false);
 push('search', SearchScreen(), false);
 
 // Keep the app fresh: always ask GitHub for the newest files when online.
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
