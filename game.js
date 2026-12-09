@@ -90,9 +90,8 @@ function GameScreen(id, lg) {
     } else mid = `<div class="gmid${s.live ? ' live' : ''}"><b>${esc(st.shortDetail)}</b></div>`;
     const under = pre ? '' : `<div class="gunder"><span>${fav(away)}${rank(away)}${esc(away.team.abbreviation)}${poss(away)}</span><span>${esc(rec(away))}</span><span></span><span>${esc(rec(home))}</span><span>${rank(home)}${esc(home.team.abbreviation)}${fav(home)}${poss(home)}</span></div>`;
     return `<div class="ghead" style="--ca:#${rawColor(away)};--ch:#${rawColor(home)}">
-      <div class="gtop">${backBtn}</div>
-      ${d.header.gameNote ? `<div class="gh-note">${esc(d.header.gameNote)}</div>` : ''}
-      <div class="gh">${logo(away)}${score(away, home)}${mid}${score(home, away, true)}${logo(home)}</div>${under}</div>`;
+      <div class="gtop">${backBtn}${d.header.gameNote ? `<div class="gh-note">${esc(d.header.gameNote)}</div>` : ''}</div>
+      <div class="gcard"><div class="gh">${logo(away)}${score(away, home)}${mid}${score(home, away, true)}${logo(home)}</div>${under}</div></div>`;
   }
 
   /* ---------- line score ---------- */
