@@ -5,7 +5,7 @@
 function GameScreen(id, lg) {
   const s = stdScreen('game');
   const el = s.el;
-  let d = null, tab = null, boxSide = 'away', playPeriod = null, chart = 'wp', shotTeam = 'all', shotPeriod = 'all', fiveSide = 'away';
+  let d = null, tab = null, boxSide = 'away', playPeriod = null, chart = 'wp', shotPeriod = 'all', shotType = 'all', shotPlayer = 'all', fiveSide = 'away';
   const openDrives = new Set();
   el.innerHTML = `${backBtn}<div class="spin" style="margin-top:120px">LOADING</div>`;
 
@@ -16,11 +16,15 @@ function GameScreen(id, lg) {
     else if (ds.box) boxSide = ds.box;
     else if (ds.per) playPeriod = ds.per;
     else if (ds.chart) chart = ds.chart;
-    else if (ds.shot) shotTeam = ds.shot;
-    else if (ds.shotper) shotPeriod = ds.shotper;
     else if (ds.five) fiveSide = ds.five;
     else if (ds.drive) { openDrives.has(ds.drive) ? openDrives.delete(ds.drive) : openDrives.add(ds.drive); }
     else return;
+    render();
+  });
+
+  el.addEventListener('change', e => {
+    const c = e.target.classList;
+    if (c.contains('shp')) shotPeriod = e.target.value; else if (c.contains('sht')) shotType = e.target.value; else if (c.contains('shpl')) shotPlayer = e.target.value; else return;
     render();
   });
 
@@ -54,6 +58,7 @@ function GameScreen(id, lg) {
       ? [['matchup', 'Gamecast']]
       : [['gamecast', 'Gamecast'], ['box', 'Box Score'], ['plays', 'Play-by-Play'], ['stats', 'Team Stats'], ['matchup', 'Matchup']];
     if (!tab || !tabs.some(t => t[0] === tab)) tab = tabs[0][0];
+    s.scrub = null;
     let h = header() + tabsBar(tabs, tab, 'data-gtab');
     if (tab === 'gamecast') h += gamecast();
     if (tab === 'box') h += boxScore();
@@ -62,6 +67,7 @@ function GameScreen(id, lg) {
     if (tab === 'matchup') h += matchup();
     h += `<div class="updated">Updated ${time(new Date())}</div>`;
     const y = el.scrollTop; el.innerHTML = h; el.scrollTop = y;
+    if (s.scrub) scrubTo(s.scrubKind === s.scrub.kind && s.scrubI != null && !s.live ? s.scrubI : s.scrub.n - 1);
   }
 
   function header() {
@@ -104,94 +110,250 @@ function GameScreen(id, lg) {
 
   /* ---------- gamecast ---------- */
   function gamecast() {
-    let h = lineScore();
-    const c = comp(), sit = c.situation;
-    // what's happening now
-    const lastPlay = (d.plays && d.plays.length) ? d.plays[d.plays.length - 1] : null;
-    if (s.live) {
-      let now = '';
-      if (isFootball && sit) now = `<div class="big">${esc(sit.downDistanceText || '')}</div>`;
-      if (isMLB && sit) {
-        const bases = `<svg viewBox="0 0 60 44" class="bases"><rect x="24" y="2" width="12" height="12" transform="rotate(45 30 8)" class="${sit.onSecond ? 'on' : ''}"/><rect x="42" y="20" width="12" height="12" transform="rotate(45 48 26)" class="${sit.onFirst ? 'on' : ''}"/><rect x="6" y="20" width="12" height="12" transform="rotate(45 12 26)" class="${sit.onThird ? 'on' : ''}"/></svg>`;
-        now = `<div class="mlbnow">${bases}<div><div class="big">${sit.balls ?? 0}-${sit.strikes ?? 0}</div><div class="ts">${sit.outs ?? 0} out${sit.outs === 1 ? '' : 's'}</div></div></div>`;
-        const who = (p, label) => p && p.athlete ? `<div class="who" data-player="${esc(p.athlete.id)}" data-league="${lg.key}">${imgTag(p.athlete.headshot ? p.athlete.headshot.href || p.athlete.headshot : headshot(lg, p.athlete.id))}<div><small>${label}</small><div>${esc(p.athlete.displayName || p.athlete.shortName)}</div><small>${esc(p.summary || '')}</small></div></div>` : '';
-        now += `<div class="matchup2">${who(sit.batter, 'At bat')}${who(sit.pitcher, 'Pitching')}</div>`;
-      }
-      const lp = (c.situation && c.situation.lastPlay && c.situation.lastPlay.text) || (lastPlay && lastPlay.text) || '';
-      h += `<div class="card"><h3>Now</h3>${now}${lp ? `<div class="lastplay">${esc(lp)}</div>` : ''}</div>`;
-    }
+    let h = '';
+    if (isFootball) h += footballField();
+    if (isMLB) h += mlbTracker();
+    if (isHoops) h += hoopsNow();
+    h += lineScore();
+    h += leaders(false);
+    h += probChart();
     if (isHoops) h += shotChart();
     if (isFootball) h += footballDrives(true);
-    h += probChart();
-    h += leaders(false);
     if (isFootball || isMLB) h += scoring();
     h += teamStats(true);
+    h += odds();
+    h += lastFive();
+    h += standings();
     h += gameInfo();
     return h;
   }
 
-  /* ---------- win probability + game flow (SVG) ---------- */
-  function probChart() {
-    const wp = d.winprobability || [];
+  // every play in game order (football plays live inside drives)
+  function allPlays() {
+    if (isFootball) {
+      const dr = d.drives || {}; const list = [...(dr.previous || [])];
+      if (dr.current && !list.some(x => x.id === dr.current.id)) list.push(dr.current);
+      return list.flatMap(x => (x.plays || []).map(p => ({ ...p, _drive: x })));
+    }
+    return d.plays || [];
+  }
+  const periodLabel = p => {
+    if (!p || !p.period) return '';
+    const n = p.period.number;
+    if (isMLB) return `${p.period.type === 'Bottom' ? 'Bot' : 'Top'} ${n}`;
+    if (lg.key === 'cbb') return n <= 2 ? ['1st', '2nd'][n - 1] : (n === 3 ? 'OT' : `${n - 2}OT`);
+    return n <= 4 ? ['1st', '2nd', '3rd', '4th'][n - 1] : (n === 5 ? 'OT' : `${n - 4}OT`);
+  };
+
+  /* ---------- basketball: last play ---------- */
+  function hoopsNow() {
+    if (!s.live) return '';
+    const lp = (d.plays || []).slice(-1)[0];
+    if (!lp) return '';
+    const away = side('away'), home = side('home');
+    const t = lp.team && (lp.team.id === away.team.id ? away : lp.team.id === home.team.id ? home : null);
+    return `<div class="card now"><div class="nowrow">${t ? imgTag(logoOf(t.team), 'sm') : ''}<div><small>${esc(lp.clock ? lp.clock.displayValue : '')} · ${esc(periodLabel(lp))}</small><div>${esc(lp.text)}</div></div></div></div>`;
+  }
+
+  /* ---------- football: the field ---------- */
+  function footballField() {
+    const plays = allPlays().filter(p => p.end && typeof p.end.yardLine === 'number' && !/timeout|end of|end period|two-minute|kickoff/i.test(p.type ? p.type.text : ''));
+    const last = plays[plays.length - 1];
+    if (!last) return '';
+    const away = side('away'), home = side('home');
+    const dr = last._drive;
+    const X = y => 10 + (100 - y);                   // home goal line on the right
+    const offId = (last.end.team && last.end.team.id) || (dr && dr.team && dr.team.id);
+    const off = offId === home.team.id ? home : away;
+    const dir = off === away ? 1 : -1;               // away attacks toward the right end zone
+    const spot = X(last.end.yardLine);
+    const togo = last.end.distance && last.end.down ? spot + dir * last.end.distance : null;
+    const st = comp().status.type;
+    const dPlays = (dr && dr.plays || []).filter(p => p.end && typeof p.end.yardLine === 'number');
+    const startX = dr && dr.start && typeof dr.start.yardLine === 'number' ? X(dr.start.yardLine) : spot;
+    const col = teamColor(off);
+    let lines = '';
+    for (let y = 10; y <= 110; y += 5) lines += `<line x1="${y}" y1="0" x2="${y}" y2="53.3" stroke="rgba(255,255,255,${y % 10 === 0 ? .55 : .25})" stroke-width="${y % 10 === 0 ? .35 : .2}"/>`;
+    let nums = '';
+    for (let y = 20; y <= 100; y += 10) { const v = y <= 60 ? y - 10 : 110 - y; nums += `<text x="${y}" y="49" class="fnum">${v}</text><text x="${y}" y="7.5" class="fnum">${v}</text>`; }
+    const ez = (x, t, flip) => `<rect x="${x}" y="0" width="10" height="53.3" fill="${teamColor(t)}" opacity=".85"/><text x="${x + 5}" y="26.6" class="ez" transform="rotate(${flip ? 90 : -90} ${x + 5} 26.6)">${esc(t.team.abbreviation)}</text>`;
+    const marks = dPlays.map(p => `<circle cx="${X(p.end.yardLine)}" cy="26.6" r=".9" fill="#fff" opacity=".7"/>`).join('');
+    const drive = `<rect x="${Math.min(startX, spot)}" y="20" width="${Math.abs(spot - startX)}" height="13.3" fill="${col}" opacity=".55" rx="1"/>`;
+    const svg = `<svg viewBox="0 0 120 53.3" class="field">
+      <rect x="0" y="0" width="120" height="53.3" fill="#1f5130"/>${ez(0, away, false)}${ez(110, home, true)}${lines}${nums}
+      ${drive}${marks}
+      <line x1="${spot}" y1="0" x2="${spot}" y2="53.3" stroke="#2f7bff" stroke-width=".6"/>
+      ${togo && togo > 10 && togo < 110 && st.state === 'in' ? `<line x1="${togo}" y1="0" x2="${togo}" y2="53.3" stroke="#ffd60a" stroke-width=".6"/>` : ''}
+      <ellipse cx="${spot}" cy="26.6" rx="1.6" ry="1" fill="#8b4a1c" stroke="#fff" stroke-width=".25"/></svg>`;
+    const dd = st.state === 'in' && last.end.downDistanceText ? last.end.downDistanceText : (dr ? (dr.displayResult || dr.result || '') : '');
+    const info = dr ? `${(dr.plays || []).length} plays · ${dr.yards ?? 0} yards · ${dr.timeElapsed ? dr.timeElapsed.displayValue : ''}` : '';
+    return `<div class="card fieldcard"><div class="fhead">${imgTag(logoOf(off.team), 'sm')}<div><b>${esc(dd)}</b><small>${esc(info)}</small></div></div>${svg}
+      <div class="lastplay"><small>${esc(last.clock ? last.clock.displayValue : '')} · ${esc(periodLabel(last))}</small><br>${esc(last.text)}</div></div>`;
+  }
+
+  /* ---------- baseball: pitch tracker ---------- */
+  function mlbTracker() {
     const plays = d.plays || [];
-    const canFlow = (isHoops || isFootball) && plays.some(p => p.homeScore != null);
+    if (!plays.length) return '';
+    const atBats = [...new Set(plays.filter(p => p.atBatId).map(p => p.atBatId))];
+    const cur = atBats[atBats.length - 1];
+    const ab = plays.filter(p => p.atBatId === cur);
+    const pitches = ab.filter(p => p.summaryType === 'P' && p.pitchCoordinate);
+    const res = ab.find(p => p.summaryType === 'N');
+    const start = ab.find(p => p.type && p.type.type === 'start-batterpitcher');
+    const names = {};
+    for (const t of (d.boxscore && d.boxscore.players) || []) for (const c of t.statistics || []) for (const a of c.athletes || []) names[a.athlete.id] = a.athlete;
+    const part = res || start || {};
+    const who = type => { const x = (part.participants || []).find(q => q.type === type); return x ? names[x.athlete.id] || { id: x.athlete.id, shortName: '' } : null; };
+    const batter = who('batter'), pitcher = who('pitcher');
+    const sit = d.situation || {};
+    const ref = res || [...plays].reverse().find(p => p.outs != null) || {};
+    const on = k => !!(sit[k] || ref[k]);
+    const outs = sit.outs ?? ref.outs ?? 0;
+    const cnt = (res && res.resultCount) || (pitches.length ? pitches[pitches.length - 1].resultCount || pitches[pitches.length - 1].pitchCount : null) || { balls: 0, strikes: 0 };
+    const kind = p => { const t = (p.type && p.type.type) || ''; return t === 'ball' || t === 'hit-by-pitch' || t === 'intent-ball' ? 'b' : /strike|foul/.test(t) ? 's' : 'ip'; };
+    // strike zone ≈ x 85–148, y 145–195 in ESPN pitch coordinates
+    const zx = x => 10 + (x - 60) * (80 / 113), zy = y => 8 + (y - 120) * (100 / 100);
+    const dots = pitches.map((p, i) => `<g><circle cx="${zx(p.pitchCoordinate.x)}" cy="${zy(p.pitchCoordinate.y)}" r="6" class="pt ${kind(p)}"/><text x="${zx(p.pitchCoordinate.x)}" y="${zy(p.pitchCoordinate.y) + 3}" class="ptn">${i + 1}</text></g>`).join('');
+    const zone = `<svg viewBox="0 0 100 120" class="szone"><rect x="${zx(85)}" y="${zy(145)}" width="${zx(148) - zx(85)}" height="${zy(195) - zy(145)}" class="zr"/>
+      ${[1, 2].map(i => `<line x1="${zx(85) + i * (zx(148) - zx(85)) / 3}" y1="${zy(145)}" x2="${zx(85) + i * (zx(148) - zx(85)) / 3}" y2="${zy(195)}" class="zl"/><line x1="${zx(85)}" y1="${zy(145) + i * (zy(195) - zy(145)) / 3}" x2="${zx(148)}" y2="${zy(145) + i * (zy(195) - zy(145)) / 3}" class="zl"/>`).join('')}
+      <path d="M38 112 L62 112 L62 116 L50 120 L38 116 Z" class="plate"/>${dots}</svg>`;
+    const diamond = `<svg viewBox="0 0 80 64" class="diamond"><rect x="34" y="4" width="12" height="12" transform="rotate(45 40 10)" class="${on('onSecond') ? 'on' : ''}"/><rect x="56" y="26" width="12" height="12" transform="rotate(45 62 32)" class="${on('onFirst') ? 'on' : ''}"/><rect x="12" y="26" width="12" height="12" transform="rotate(45 18 32)" class="${on('onThird') ? 'on' : ''}"/></svg>`;
+    const dotsRow = (n, max, cls) => Array.from({ length: max }, (_, i) => `<i class="${i < n ? cls : ''}"></i>`).join('');
+    const person = (a, label) => a ? `<div class="who" data-player="${esc(a.id)}" data-league="${lg.key}">${imgTag(a.headshot ? (a.headshot.href || a.headshot) : headshot(lg, a.id))}<div><small>${label}</small>${esc(a.shortName || a.displayName || '')}</div></div>` : '';
+    const list = pitches.slice().reverse().map((p, i) => `<div class="prow2"><span class="pn2 ${kind(p)}">${pitches.length - i}</span><span class="pd">${esc((p.type && p.type.text) || '')}<small>${esc(p.pitchType ? p.pitchType.text : '')}${p.pitchVelocity ? ' · ' + p.pitchVelocity + ' mph' : ''}</small></span><span class="pc">${p.pitchCount ? `${p.pitchCount.balls}-${p.pitchCount.strikes}` : ''}</span></div>`).join('');
+    return `<div class="card mlbcard"><div class="mlbtop">
+        <div class="cnt">${diamond}<div class="bso"><span>B</span>${dotsRow(cnt.balls || 0, 4, 'b')}</div><div class="bso"><span>S</span>${dotsRow(cnt.strikes || 0, 3, 's')}</div><div class="bso"><span>O</span>${dotsRow(outs, 3, 'o')}</div></div>
+        ${zone}</div>
+      <div class="matchup2">${person(batter, 'At bat')}${person(pitcher, 'Pitching')}</div>
+      ${res ? `<div class="lastplay">${esc(res.text)}</div>` : ''}
+      ${list ? `<div class="plist">${list}</div>` : ''}
+      <div class="legend"><i class="b"></i>Ball <i class="s"></i>Strike <i class="ip"></i>In play</div></div>`;
+  }
+
+  /* ---------- win probability + game flow, with finger scrubbing ---------- */
+  function chartData() {
+    const plays = allPlays();
+    const byId = {}; plays.forEach(p => { byId[p.id] = p; });
+    const wp = (d.winprobability || []).map(w => ({ w, p: byId[w.playId] })).filter(x => x.p || true);
+    const flow = plays.filter(p => p.homeScore != null && p.awayScore != null);
+    return { wp, flow };
+  }
+  function probChart() {
+    const { wp, flow } = chartData();
+    const canFlow = (isHoops || isFootball) && flow.length > 2;
     if (!wp.length && !canFlow) return '';
     if (!wp.length) chart = 'flow';
     const away = side('away'), home = side('home');
-    const W = 340, H = 150, ca = teamColor(away), chh = teamColor(home);
-    let body = '', head = '';
+    const W = 340, H = 160, ca = teamColor(away), chh = teamColor(home);
+    let body = '', head = '', n;
+    // period boundaries for the x axis
+    const src = chart === 'wp' ? wp.map(x => x.p) : flow;
+    n = src.length;
+    const bounds = []; let lastP = null;
+    src.forEach((p, i) => { const pn = p && p.period ? p.period.number : null; if (pn != null && pn !== lastP) { bounds.push([i, p]); lastP = pn; } });
+    const xOf = i => i / Math.max(1, n - 1) * W;
+    const grid = bounds.map(([i, p]) => `<line x1="${xOf(i)}" y1="0" x2="${xOf(i)}" y2="${H}" class="gridv"/><text x="${xOf(i) + 3}" y="${H + 12}" class="axl">${esc(isMLB ? p.period.number : periodLabel(p))}</text>`).join('');
     if (chart === 'wp' && wp.length) {
-      const pts = wp.map((p, i) => [i / Math.max(1, wp.length - 1) * W, H - p.homeWinPercentage * H]);
+      const pts = wp.map((x, i) => [xOf(i), x.w.homeWinPercentage * H]);         // away on top: y = home% * H
       const line = pts.map(p => p.map(v => v.toFixed(1)).join(',')).join(' ');
-      const last = wp[wp.length - 1].homeWinPercentage;
-      head = `<div class="srow" style="border:0"><span>${esc(away.team.abbreviation)} ${(100 - last * 100).toFixed(1)}%</span><em>Win probability</em><span>${esc(home.team.abbreviation)} ${(last * 100).toFixed(1)}%</span></div>`;
-      body = `<polygon points="0,${H / 2} ${line} ${W},${H / 2}" fill="${chh}" opacity=".25" clip-path="url(#top)"/>
-        <polygon points="0,${H / 2} ${line} ${W},${H / 2}" fill="${ca}" opacity=".25" clip-path="url(#bot)"/>
-        <polyline points="${line}" fill="none" stroke="#f2f2f2" stroke-width="1.5"/>
-        <defs><clipPath id="top"><rect x="0" y="0" width="${W}" height="${H / 2}"/></clipPath><clipPath id="bot"><rect x="0" y="${H / 2}" width="${W}" height="${H / 2}"/></clipPath></defs>
-        <line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}" stroke="#444" stroke-dasharray="2 3"/>
-        <text x="2" y="12" class="axl">${esc(home.team.abbreviation)}</text><text x="2" y="${H - 4}" class="axl">${esc(away.team.abbreviation)}</text>`;
+      body = `<defs><clipPath id="wtop"><rect x="0" y="0" width="${W}" height="${H / 2}"/></clipPath><clipPath id="wbot"><rect x="0" y="${H / 2}" width="${W}" height="${H / 2}"/></clipPath></defs>
+        <polygon points="0,${H / 2} ${line} ${W},${H / 2}" fill="${ca}" opacity=".3" clip-path="url(#wtop)"/>
+        <polygon points="0,${H / 2} ${line} ${W},${H / 2}" fill="${chh}" opacity=".3" clip-path="url(#wbot)"/>
+        <line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}" class="gridh"/>
+        <polyline points="${line}" fill="none" stroke="#fff" stroke-width="1.6"/>`;
+      head = `<div class="wphead"><span>${imgTag(logoOf(away.team), 'sm')} ${esc(away.team.abbreviation)}</span><b class="wpa"></b></div>`;
     } else {
-      const sp = plays.filter(p => p.homeScore != null);
-      const max = Math.max(1, ...sp.map(p => Math.max(p.homeScore, p.awayScore)));
-      const pl = k => sp.map((p, i) => `${(i / Math.max(1, sp.length - 1) * W).toFixed(1)},${(H - p[k] / max * H).toFixed(1)}`).join(' ');
+      const max = Math.max(1, ...flow.map(p => Math.max(p.homeScore, p.awayScore)));
+      const pl = k => flow.map((p, i) => `${xOf(i).toFixed(1)},${(H - p[k] / max * H).toFixed(1)}`).join(' ');
       let changes = 0, lead = 0;
-      sp.forEach(p => { const l = Math.sign(p.homeScore - p.awayScore); if (l && lead && l !== lead) changes++; if (l) lead = l; });
-      head = `<div class="srow" style="border:0"><span style="color:${ca}">${esc(away.team.abbreviation)} ${esc(away.score)}</span><em>${changes} lead changes</em><span style="color:${chh}">${esc(home.team.abbreviation)} ${esc(home.score)}</span></div>`;
-      body = `<polyline points="${pl('awayScore')}" fill="none" stroke="${ca}" stroke-width="2"/><polyline points="${pl('homeScore')}" fill="none" stroke="${chh}" stroke-width="2"/>`;
+      flow.forEach(p => { const l = Math.sign(p.homeScore - p.awayScore); if (l && lead && l !== lead) changes++; if (l) lead = l; });
+      body = `<polyline points="${pl('awayScore')}" fill="none" stroke="${ca}" stroke-width="2" stroke-dasharray="${ca === chh ? '3 2' : ''}"/><polyline points="${pl('homeScore')}" fill="none" stroke="${chh}" stroke-width="2"/>`;
+      head = `<div class="flowhead"><span style="color:${ca}">${imgTag(logoOf(away.team), 'sm')} <b>${esc(away.score)}</b> ${esc(away.team.abbreviation)}</span><em><b>${changes}</b> Lead Changes</em><span style="color:${chh}">${esc(home.team.abbreviation)} <b>${esc(home.score)}</b> ${imgTag(logoOf(home.team), 'sm')}</span></div>`;
     }
+    const foot = chart === 'wp' ? `<div class="wphead"><span>${imgTag(logoOf(home.team), 'sm')} ${esc(home.team.abbreviation)}</span><b class="wph"></b></div>` : '';
     const toggle = canFlow && wp.length ? seg2([['wp', 'Win Probability'], ['flow', 'Game Flow']], chart, 'data-chart') : '';
-    return `<div class="card"><h3>Probabilities &amp; game flow</h3>${toggle}${head}<svg viewBox="0 0 ${W} ${H}" class="chart">${body}</svg></div>`;
+    s.scrub = { kind: chart, n, W, H, src: chart === 'wp' ? wp : flow, away, home };
+    return `<div class="card"><h3>Probabilities &amp; Game Flow</h3>${toggle}${head}
+      <div class="chartwrap"><svg viewBox="0 -2 ${W} ${H + 16}" class="chart scrub">${grid}${body}<g class="cur"></g></svg></div>${foot}
+      <div class="scard"></div><div class="note2">Drag across the chart to see any moment${chart === 'wp' ? ' · ESPN Analytics' : ''}</div></div>`;
   }
+  // update the cursor + card for index i (no full redraw)
+  function scrubTo(i) {
+    const sc = s.scrub; if (!sc || !sc.n) return;
+    i = Math.max(0, Math.min(sc.n - 1, i)); sc.i = i; s.scrubI = i; s.scrubKind = sc.kind;
+    const x = i / Math.max(1, sc.n - 1) * sc.W;
+    const item = sc.src[i];
+    const p = sc.kind === 'wp' ? item.p : item;
+    let y, card;
+    const sideName = (t, pct) => `${esc(t.team.abbreviation)} ${pct.toFixed(1)}%`;
+    const when = p ? `${p.clock && p.clock.displayValue ? esc(p.clock.displayValue) + ' · ' : ''}${esc(periodLabel(p))}` : '';
+    const score = p && p.awayScore != null ? `<div class="sscore"><span>${esc(p.awayScore)}<small>${esc(sc.away.team.abbreviation)}</small></span><span>${esc(p.homeScore)}<small>${esc(sc.home.team.abbreviation)}</small></span></div>` : '';
+    if (sc.kind === 'wp') {
+      const hp = item.w.homeWinPercentage * 100, apct = 100 - hp;
+      y = item.w.homeWinPercentage * sc.H;
+      const lead = apct >= 50 ? sideName(sc.away, apct) : sideName(sc.home, hp);
+      card = `<div class="srow3"><div><b>${when || 'Start'}</b></div><div class="wpv">${lead}<small>Win %</small></div></div>${score}${p && p.text ? `<div class="stext">${esc(p.text)}</div>` : ''}`;
+      const a = $('.wpa', el), h = $('.wph', el); if (a) a.textContent = apct.toFixed(1) + '%'; if (h) h.textContent = hp.toFixed(1) + '%';
+    } else {
+      const max = Math.max(1, ...sc.src.map(q => Math.max(q.homeScore, q.awayScore)));
+      y = sc.H - Math.max(p.homeScore, p.awayScore) / max * sc.H;
+      card = `<div class="srow3"><div><b>${when}</b></div>${score}</div>${p.text ? `<div class="stext">${esc(p.text)}</div>` : ''}`;
+    }
+    const g = $('.chart.scrub .cur', el);
+    if (g) g.innerHTML = `<line x1="${x}" y1="0" x2="${x}" y2="${sc.H}" stroke="#fff" stroke-width="1"/><circle cx="${x}" cy="${y}" r="4" fill="#fff"/>`;
+    const c = $('.scard', el); if (c) c.innerHTML = card;
+  }
+  function onScrub(e) {
+    const svg = e.target.closest && e.target.closest('.chart.scrub'); if (!svg || !s.scrub) return;
+    const r = svg.getBoundingClientRect();
+    scrubTo(Math.round((e.clientX - r.left) / r.width * (s.scrub.n - 1)));
+  }
+  el.addEventListener('pointerdown', e => { if (e.target.closest('.chart.scrub')) { s.scrubbing = true; onScrub(e); } });
+  el.addEventListener('pointermove', e => { if (s.scrubbing || e.pointerType === 'mouse') onScrub(e); });
+  window.addEventListener('pointerup', () => { s.scrubbing = false; });
+  window.addEventListener('pointercancel', () => { s.scrubbing = false; });
 
-  /* ---------- basketball shot chart ---------- */
+  /* ---------- basketball shot chart (ESPN-style dropdowns) ---------- */
   function shotChart() {
     const shots = (d.plays || []).filter(p => p.shootingPlay && p.coordinate && p.coordinate.x > -1000 && !/free throw/i.test(p.type && p.type.text || ''));
     if (!shots.length) return '';
     const away = side('away'), home = side('home');
-    const college = lg.key === 'cbb', r3 = college ? 22.15 : 23.75, lane = college ? 12 : 16;
+    const college = lg.key === 'cbb', r3 = college ? 22.15 : 23.75, lane = college ? 12 : 16, corner = college ? 21.65 : 22;
+    const names = {};
+    for (const t of (d.boxscore && d.boxscore.players) || []) for (const c of t.statistics || []) for (const a of c.athletes || []) names[a.athlete.id] = { n: a.athlete.shortName, t: t.team.id };
+    const shooter = p => p.participants && p.participants[0] && p.participants[0].athlete && p.participants[0].athlete.id;
     const periods = [...new Set(shots.map(p => p.period.number))];
-    const vis = shots.filter(p => (shotTeam === 'all' || p.team.id === (shotTeam === 'away' ? away.team.id : home.team.id)) && (shotPeriod === 'all' || String(p.period.number) === shotPeriod));
+    const types = [...new Set(shots.map(p => p.type && p.type.text).filter(Boolean))].sort();
+    const players = [...new Set(shots.map(shooter).filter(id => names[id]))].sort((a, b) => names[a].n.localeCompare(names[b].n));
+    const vis = shots.filter(p => (shotPeriod === 'all' || String(p.period.number) === shotPeriod) && (shotType === 'all' || (p.type && p.type.text) === shotType) && (shotPlayer === 'all' || shooter(p) === shotPlayer));
     const dot = p => {
       const isAway = p.team.id === away.team.id, x = p.coordinate.x, y = p.coordinate.y;
       const cx = isAway ? 5.25 + y : 94 - 5.25 - y, cy = isAway ? x : 50 - x;
       const col = teamColor(isAway ? away : home);
-      return p.scoringPlay ? `<circle cx="${cx}" cy="${cy}" r=".9" fill="${col}" stroke="#fff" stroke-width=".25"/>` : `<circle cx="${cx}" cy="${cy}" r=".75" fill="none" stroke="${col}" stroke-width=".45"/>`;
+      return p.scoringPlay ? `<circle cx="${cx}" cy="${cy}" r="1" fill="${col}" stroke="#000" stroke-width=".2"/>` : `<circle cx="${cx}" cy="${cy}" r=".8" fill="none" stroke="${col}" stroke-width=".5"/>`;
     };
-    const end = (bx, flip) => {
-      const s = flip ? -1 : 1, x0 = flip ? 94 : 0;
-      return `<rect x="${flip ? 94 - 19 : 0}" y="${25 - lane / 2}" width="19" height="${lane}" class="cl"/>
-        <circle cx="${x0 + s * 19}" cy="25" r="6" class="cl"/>
-        <path d="M ${x0} ${25 - (college ? 21.65 : 22)} L ${x0 + s * 14} ${25 - (college ? 21.65 : 22)} A ${r3} ${r3} 0 0 ${flip ? 0 : 1} ${x0 + s * 14} ${25 + (college ? 21.65 : 22)} L ${x0} ${25 + (college ? 21.65 : 22)}" class="cl"/>
-        <circle cx="${x0 + s * 5.25}" cy="25" r=".75" class="cl"/>`;
+    const end = flip => {
+      const s2 = flip ? -1 : 1, x0 = flip ? 94 : 0;
+      return `<rect x="${flip ? 94 - 19 : 0}" y="${25 - lane / 2}" width="19" height="${lane}" class="cl lanef"/>
+        <circle cx="${x0 + s2 * 19}" cy="25" r="6" class="cl"/>
+        <path d="M ${x0} ${25 - corner} L ${x0 + s2 * 14} ${25 - corner} A ${r3} ${r3} 0 0 ${flip ? 0 : 1} ${x0 + s2 * 14} ${25 + corner} L ${x0} ${25 + corner}" class="cl"/>
+        <circle cx="${x0 + s2 * 5.25}" cy="25" r=".75" class="cl"/>`;
     };
-    const pchips = [['all', 'All']].concat(periods.map(n => [String(n), n <= (college ? 2 : 4) ? (college ? ['1st', '2nd'][n - 1] : `Q${n}`) : 'OT']));
+    const perName = n => n <= (college ? 2 : 4) ? (college ? ['1st Half', '2nd Half'][n - 1] : ['1st Quarter', '2nd Quarter', '3rd Quarter', '4th Quarter'][n - 1]) : 'Overtime';
+    const drop = (cls, val, label, opts) => `<label class="pill drop${val !== 'all' ? ' on' : ''}">${esc(label)} <i>▾</i><select class="${cls}">${opts.map(([v, l]) => `<option value="${esc(v)}"${String(v) === String(val) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
+    const pOpts = [['all', 'All Periods']].concat(periods.map(n => [String(n), perName(n)]));
+    const tOpts = [['all', 'All Play Types']].concat(types.map(t => [t, t]));
+    const plOpts = [['all', 'All Players']].concat(players.map(id => [id, names[id].n]));
+    const lbl = (opts, v) => (opts.find(o => String(o[0]) === String(v)) || opts[0])[1];
     const made = t => vis.filter(p => p.team.id === t.team.id && p.scoringPlay).length, att = t => vis.filter(p => p.team.id === t.team.id).length;
-    return `<div class="card"><h3>Shot chart</h3>
-      ${chips([['all', 'Both'], ['away', esc(away.team.abbreviation)], ['home', esc(home.team.abbreviation)]], shotTeam, 'data-shot')}
-      ${chips(pchips, shotPeriod, 'data-shotper')}
-      <svg viewBox="0 0 94 50" class="court"><rect x="0" y="0" width="94" height="50" class="cl"/><line x1="47" y1="0" x2="47" y2="50" class="cl"/><circle cx="47" cy="25" r="6" class="cl"/>${end(0, false)}${end(0, true)}${vis.map(dot).join('')}</svg>
-      <div class="srow wide" style="border:0"><span>${esc(away.team.abbreviation)} ${made(away)}-${att(away)}</span><em>● made · ○ missed</em><span>${made(home)}-${att(home)} ${esc(home.team.abbreviation)}</span></div></div>`;
+    const key = t => `<span class="shkey">${imgTag(logoOf(t.team), 'xs')} <i style="background:${teamColor(t)}"></i>Made <i class="ring" style="border-color:${teamColor(t)}"></i>Missed</span>`;
+    return `<div class="card"><h3>Shot Chart</h3>
+      <div class="pillrow">${drop('shp', shotPeriod, lbl(pOpts, shotPeriod), pOpts)}${drop('sht', shotType, lbl(tOpts, shotType), tOpts)}${drop('shpl', shotPlayer, lbl(plOpts, shotPlayer), plOpts)}</div>
+      <svg viewBox="0 0 94 50" class="court"><rect x="0" y="0" width="94" height="50" class="cl"/><line x1="47" y1="0" x2="47" y2="50" class="cl"/><circle cx="47" cy="25" r="6" class="cl"/><image href="${esc(logoOf(home.team))}" x="41" y="19" width="12" height="12" opacity=".9"/>${end(false)}${end(true)}${vis.map(dot).join('')}</svg>
+      <div class="shkeys">${key(away)}${key(home)}</div>
+      <div class="srow wide" style="border:0"><span>${esc(away.team.abbreviation)} ${made(away)}-${att(away)}</span><em>FG</em><span>${made(home)}-${att(home)} ${esc(home.team.abbreviation)}</span></div>
+      <button class="more" data-gtab="plays">Full Play-By-Play</button></div>`;
   }
 
   /* ---------- leaders (with headshots) ---------- */

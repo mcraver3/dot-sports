@@ -105,7 +105,7 @@ document.getElementById('tabbar').addEventListener('click', e => {
   let sx = 0, sy = 0, dx = 0, on = false, decided = false, top, under;
   document.addEventListener('touchstart', e => {
     const t = e.touches[0];
-    if (stacks[activeTab].length < 2 || t.clientX > 28) return;
+    if (stacks[activeTab].length < 2 || t.clientX > 28 || (e.target.closest && e.target.closest('.chart.scrub, .bk'))) return;
     on = true; decided = false; sx = t.clientX; sy = t.clientY; dx = 0;
     top = topScreen(); under = stacks[activeTab][stacks[activeTab].length - 2];
   }, { passive: true });
