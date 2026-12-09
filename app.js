@@ -305,7 +305,13 @@ function HomeScreen() {
 function ScoresScreen() {
   const el = document.createElement('div');
   const s = { el, live: false, last: 0, loading: false };
-  const st = { lg: LG.cbb, date: new Date(), week: {}, cal: {}, top25: true };
+  const st = { lg: LG.cbb, date: new Date(), week: {}, cal: {}, group: { cbb: 'top25', cfb: 'top25' } };
+  // College conference filter (ESPN conference ids; power conferences first, like ESPN)
+  const CONFS = {
+    cbb: [['2', 'ACC'], ['8', 'Big 12'], ['4', 'Big East'], ['7', 'Big Ten'], ['23', 'SEC'], ['1', 'America East'], ['62', 'American'], ['3', 'Atlantic 10'], ['46', 'ASUN'], ['5', 'Big Sky'], ['6', 'Big South'], ['9', 'Big West'], ['10', 'CAA'], ['11', 'CUSA'], ['45', 'Horizon'], ['12', 'Ivy League'], ['13', 'MAAC'], ['14', 'MAC'], ['16', 'MEAC'], ['18', 'Missouri Valley'], ['44', 'Mountain West'], ['19', 'NEC'], ['20', 'OVC'], ['21', 'Pac-12'], ['22', 'Patriot League'], ['24', 'SoCon'], ['25', 'Southland'], ['26', 'SWAC'], ['49', 'Summit League'], ['27', 'Sun Belt'], ['30', 'UAC'], ['29', 'WCC']],
+    cfb: [['1', 'ACC'], ['4', 'Big 12'], ['5', 'Big Ten'], ['8', 'SEC'], ['151', 'American'], ['12', 'CUSA'], ['18', 'FBS Independents'], ['15', 'MAC'], ['17', 'Mountain West'], ['9', 'Pac-12'], ['37', 'Sun Belt']],
+  };
+  const groupName = k => k === 'top25' ? 'Top 25' : k === 'all' ? 'All Games' : ((CONFS[st.lg.key] || []).find(c => c[0] === k) || [, 'Conference'])[1];
 
   el.innerHTML = `<div class="title">Scores</div>
     <div class="utabs lgs">${LEAGUES.map(l => `<button class="ut" data-lg="${l.key}">${l.name}</button>`).join('')}</div>
@@ -339,7 +345,11 @@ function ScoresScreen() {
     strip.style.display = strip.innerHTML ? '' : 'none';
     center();
     $('.filters', el).innerHTML = st.lg.college
-      ? `<button class="pill${st.top25 ? ' on' : ''}" data-top="1">Top 25</button><button class="pill${st.top25 ? '' : ' on'}" data-top="0">All Games</button>` : '';
+      ? `<label class="pill drop on">${esc(groupName(st.group[st.lg.key]))} <i>▾</i><select class="grp">
+          <option value="top25">Top 25</option><option value="all">All Games</option>
+          <optgroup label="Conferences">${CONFS[st.lg.key].map(([id, n]) => `<option value="${id}">${esc(n)}</option>`).join('')}</optgroup>
+        </select></label>` : '';
+    const sel = $('.grp', el); if (sel) sel.value = st.group[st.lg.key];
   }
 
   el.addEventListener('click', e => {
@@ -347,7 +357,12 @@ function ScoresScreen() {
     if (b.dataset.lg) { st.lg = LG[b.dataset.lg]; st.date = new Date(); drawLeagues(); $('.sclist', el).innerHTML = '<div class="spin">LOADING</div>'; s.refresh(); }
     else if (b.dataset.day) { const v = b.dataset.day; st.date = new Date(+v.slice(0, 4), +v.slice(4, 6) - 1, +v.slice(6)); drawDates(); s.refresh(); }
     else if (b.dataset.week) { st.week[st.lg.key] = { type: b.dataset.type, week: b.dataset.week }; drawDates(); s.refresh(); }
-    else if (b.dataset.top) { st.top25 = b.dataset.top === '1'; drawDates(); s.render(); }
+
+  });
+
+  el.addEventListener('change', e => {
+    if (!e.target.classList.contains('grp')) return;
+    st.group[st.lg.key] = e.target.value; drawDates(); s.render();
   });
 
   let lastData = null;
@@ -385,10 +400,12 @@ function ScoresScreen() {
     } else {
       const mine = evs.filter(ev => hasFav(ev, lg));
       let rest = evs.filter(ev => !hasFav(ev, lg));
-      if (lg.college && st.top25) rest = rest.filter(ev => ev.competitions[0].competitors.some(c => c.curatedRank && c.curatedRank.current <= 25));
+      const g = lg.college ? st.group[lg.key] : 'all';
+      if (g === 'top25') rest = rest.filter(ev => ev.competitions[0].competitors.some(c => c.curatedRank && c.curatedRank.current <= 25));
+      else if (g !== 'all') rest = rest.filter(ev => ev.competitions[0].competitors.some(c => c.team && String(c.team.conferenceId) === g));
       if (mine.length) html += `<div class="section">My Teams</div><div class="list">` + mine.map(ev => gameCell(ev, lg)).join('') + `</div>`;
-      if (rest.length) html += `<div class="section">${lg.college && st.top25 ? 'Top 25' : 'All Games'}</div><div class="list">` + rest.map(ev => gameCell(ev, lg)).join('') + `</div>`;
-      if (!html) html = `<div class="empty">No games.</div>`;
+      if (rest.length) html += `<div class="section">${esc(groupName(g))}</div><div class="list">` + rest.map(ev => gameCell(ev, lg)).join('') + `</div>`;
+      if (!rest.length) html += `<div class="empty">No ${g === 'top25' ? 'Top 25 ' : g !== 'all' ? esc(groupName(g)) + ' ' : ''}games${g === 'top25' || g === 'all' ? '' : ' on this ' + (lg.mode === 'week' ? 'week' : 'day')}.</div>`;
     }
     html += `<div class="updated">Updated ${time(new Date())}</div>`;
     $('.sclist', el).innerHTML = html;
