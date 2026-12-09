@@ -1,4 +1,4 @@
-/* dot sports — game page
+/* Scorebug — game page
    Before the game: Matchup. During/after: Gamecast · Box Score · Plays · Team Stats. */
 'use strict';
 

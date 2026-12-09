@@ -1,11 +1,11 @@
-/* dot sports — web app, v0.1 (bones)
+/* Scorebug (formerly dot sports) — web app, v0.1 (bones)
    Home (your teams) · Scores (six leagues) · Game page.
    All data comes straight from ESPN's public API. */
 'use strict';
 
 // Version check: when you open the app (or every few minutes), ask the site which version is current.
 // If it's newer than what's running, reload so changes show up without closing the app.
-const APP_VERSION = '12';
+const APP_VERSION = '13';
 // Light / dark follows the phone. Screens redraw when it changes.
 const LIGHT = () => window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches;
 if (window.matchMedia) matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
@@ -278,7 +278,7 @@ document.addEventListener('click', e => {
 function HomeScreen() {
   const el = document.createElement('div');
   const s = { el, live: false, last: 0, loading: false, teams: null, teamsAt: 0 };
-  el.innerHTML = `<div class="title">dot sports</div><div class="hbody"><div class="spin">LOADING</div></div>`;
+  el.innerHTML = `<div class="title">Scorebug</div><div class="hbody"><div class="spin">LOADING</div></div>`;
 
   s.refresh = async () => {
     s.loading = true;

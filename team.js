@@ -1,4 +1,4 @@
-/* dot sports — team page and player page */
+/* Scorebug — team page and player page */
 'use strict';
 
 // Which season stats to show in team tables, per stat group. [statName, column label]

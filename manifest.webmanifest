@@ -1,6 +1,6 @@
 {
-  "name": "dot sports",
-  "short_name": "dot sports",
+  "name": "Scorebug",
+  "short_name": "Scorebug",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

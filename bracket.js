@@ -1,4 +1,4 @@
-/* dot sports — college brackets (College Football Playoff, NCAA men's tournament).
+/* Scorebug — college brackets (College Football Playoff, NCAA men's tournament).
    Shown in the Standings tab only once the bracket is out (real teams in the first round). */
 'use strict';
 

@@ -1,4 +1,6 @@
-# dot sports (web)
+# Scorebug (web)
+
+Formerly "dot sports". The repo keeps its old name so the web address stays the same.
 
 Personal scores app. Plain HTML/CSS/JS, no build step. Data from ESPN's public API (personal use only).
 

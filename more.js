@@ -1,4 +1,4 @@
-/* dot sports — Standings tab, Search tab, start-up */
+/* Scorebug — Standings tab, Search tab, start-up */
 'use strict';
 
 /* ---------------- STANDINGS TAB ---------------- */
