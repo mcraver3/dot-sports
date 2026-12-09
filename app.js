@@ -3,6 +3,20 @@
    All data comes straight from ESPN's public API. */
 'use strict';
 
+// Version check: when you open the app (or every few minutes), ask the site which version is current.
+// If it's newer than what's running, reload so changes show up without closing the app.
+const APP_VERSION = '9';
+async function checkForUpdate() {
+  try {
+    const r = await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' });
+    const v = (await r.text()).trim();
+    if (v && v !== APP_VERSION && sessionStorage.getItem('reloadedFor') !== v) { sessionStorage.setItem('reloadedFor', v); location.reload(); }
+  } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForUpdate(); });
+setInterval(checkForUpdate, 5 * 60 * 1000);
+setTimeout(checkForUpdate, 3000);
+
 const API = 'https://site.api.espn.com/apis/site/v2/sports';
 
 const LEAGUES = [
