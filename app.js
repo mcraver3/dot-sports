@@ -5,7 +5,12 @@
 
 // Version check: when you open the app (or every few minutes), ask the site which version is current.
 // If it's newer than what's running, reload so changes show up without closing the app.
-const APP_VERSION = '10';
+const APP_VERSION = '11';
+// Light / dark follows the phone. Screens redraw when it changes.
+const LIGHT = () => window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches;
+if (window.matchMedia) matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
+  for (const k in stacks) for (const sc of stacks[k]) sc.refresh && sc.refresh();
+});
 async function checkForUpdate() {
   try {
     const r = await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' });

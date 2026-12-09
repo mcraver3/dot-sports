@@ -46,7 +46,7 @@ function GameScreen(id, lg) {
   const near = (a, b) => { const p = h => [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)); const x = p(a), y = p(b); return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]) < 120; };
   const teamColor = c => {
     const away = side('away'), home = side('home');
-    if (c.homeAway === 'home' && near(rawColor(away), rawColor(home))) return '#f2f2f2';
+    if (c.homeAway === 'home' && near(rawColor(away), rawColor(home))) return LIGHT() ? '#636366' : '#f2f2f2';
     return '#' + rawColor(c);
   };
   const isFootball = lg.path.startsWith('football'), isHoops = lg.path.startsWith('basketball'), isMLB = lg.key === 'mlb';
@@ -145,14 +145,89 @@ function GameScreen(id, lg) {
     return n <= 4 ? ['1st', '2nd', '3rd', '4th'][n - 1] : (n === 5 ? 'OT' : `${n - 4}OT`);
   };
 
-  /* ---------- basketball: last play ---------- */
+  /* ---------- basketball: ESPN-style 3D court with the latest shot + recent plays ---------- */
   function hoopsNow() {
-    if (!s.live) return '';
-    const lp = (d.plays || []).slice(-1)[0];
-    if (!lp) return '';
+    const plays = d.plays || [];
+    if (!plays.length) return '';
     const away = side('away'), home = side('home');
-    const t = lp.team && (lp.team.id === away.team.id ? away : lp.team.id === home.team.id ? home : null);
-    return `<div class="card now"><div class="nowrow">${t ? imgTag(logoOf(t.team), 'sm') : ''}<div><small>${esc(lp.clock ? lp.clock.displayValue : '')} · ${esc(periodLabel(lp))}</small><div>${esc(lp.text)}</div></div></div></div>`;
+    const college = lg.key === 'cbb', r3 = college ? 22.15 : 23.75, laneW = college ? 12 : 16, corner = college ? 21.65 : 22;
+    // projection: court x 0–94 (length), y 0–50 (0 = far sideline), z = height in feet
+    const P = (x, y, z = 0) => {
+      const t = y / 50, s = 0.74 + 0.26 * t;
+      return [180 + (x - 47) * 3.72 * s, 46 + t * 128 - z * 2.9 * s];
+    };
+    const path = pts => pts.map((p, i) => (i ? 'L' : 'M') + P(...p).map(v => v.toFixed(1)).join(' ')).join(' ');
+    const circ = (cx, cy, r, a0 = 0, a1 = 360, z = 0) => { const o = []; for (let a = a0; a <= a1 + .01; a += 8) o.push([cx + r * Math.cos(a * Math.PI / 180), cy + r * Math.sin(a * Math.PI / 180), z]); return o; };
+    const L = (...p) => `<path d="${path(p)}" class="c3l"/>`;
+    const end = flip => {
+      const X = x => flip ? 94 - x : x;
+      const lane = [[X(0), 25 - laneW / 2], [X(19), 25 - laneW / 2], [X(19), 25 + laneW / 2], [X(0), 25 + laneW / 2]];
+      const arc = []; arc.push([X(0), 25 - corner], [X(14), 25 - corner]);
+      const a0 = Math.asin(corner / r3) * 180 / Math.PI;
+      for (let a = -a0; a <= a0; a += 6) arc.push([X(5.25 + r3 * Math.cos(a * Math.PI / 180)), 25 + r3 * Math.sin(a * Math.PI / 180)]);
+      arc.push([X(14), 25 + corner], [X(0), 25 + corner]);
+      return `<path d="${path(lane)} Z" class="c3paint"/>${L(...lane)}<path d="${path(circ(X(19), 25, 6, flip ? 90 : -90, flip ? 270 : 90))}" class="c3l"/>
+        <path d="${path(circ(X(19), 25, 6, flip ? -90 : 90, flip ? 90 : 270))}" class="c3l dash"/><path d="${path(arc)}" class="c3l"/>`;
+    };
+    const hoop = flip => {
+      const X = x => flip ? 94 - x : x;
+      const board = [[X(4), 22, 9], [X(4), 28, 9], [X(4), 28, 12.5], [X(4), 22, 12.5]];
+      return `<path d="${path([[X(-2), 25, 0], [X(-2), 25, 9], [X(4), 25, 10.5]])}" class="c3pole"/>
+        <path d="${path([[X(-3.2), 23.5, 0], [X(-3.2), 26.5, 0], [X(-1), 26.5, 0], [X(-1), 23.5, 0]])} Z" class="c3pad"/>
+        <path d="${path([[X(-2), 24, 0], [X(-2), 24, 6], [X(-2), 26, 6], [X(-2), 26, 0]])} Z" class="c3pad"/>
+        <path d="${path(board)} Z" class="c3board"/><path d="${path(circ(X(5.25), 25, .75, 0, 360, 10))}" class="c3rim"/>
+        <path d="${path([[X(4.6), 24.4, 10], [X(5), 24.6, 8.6], [X(5.5), 25.4, 8.6], [X(5.9), 25.6, 10]])}" class="c3net"/>`;
+    };
+    // latest shot (free throws use the free-throw line)
+    const shots = plays.filter(p => p.shootingPlay);
+    const sh = shots[shots.length - 1];
+    let shot = '';
+    if (sh && sh.team) {
+      const isAway = sh.team.id === away.team.id;
+      const ft = /free throw/i.test((sh.type && sh.type.text) || sh.text || '');
+      let fx, fy;
+      if (!ft && sh.coordinate && sh.coordinate.x > -1000) { fx = isAway ? 5.25 + sh.coordinate.y : 94 - 5.25 - sh.coordinate.y; fy = isAway ? sh.coordinate.x : 50 - sh.coordinate.x; }
+      else { fx = isAway ? 19 : 75; fy = 25; }
+      const rx = isAway ? 5.25 : 88.75, dist = Math.hypot(fx - rx, fy - 25);
+      const h = 3 + dist * 0.22, arc = [];
+      for (let i = 0; i <= 24; i++) { const t = i / 24; arc.push([fx + (rx - fx) * t, fy + (25 - fy) * t, 3 + 7 * t + 4 * h * t * (1 - t)]); }
+      const col = teamColor(isAway ? away : home);
+      const fresh = s.lastShot !== sh.id; s.lastShot = sh.id;
+      const [bx, by] = P(rx + (sh.scoringPlay ? 0 : (isAway ? 2.2 : -2.2)), 25 + (sh.scoringPlay ? 0 : 1.5), sh.scoringPlay ? 9.4 : 10.8);
+      shot = `<path d="${path(circ(fx, fy, 1.3))}" class="c3spot"/><path d="${path(circ(fx, fy, 0.55))}" fill="${col}"/>
+        <path d="${path(arc)}" class="c3arc${fresh ? ' anim' : ''}" pathLength="100"/>
+        <circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="3.4" class="c3ball${fresh ? ' anim' : ''}"/>`;
+    }
+    const crowd = `<defs><pattern id="seats" width="9" height="7" patternUnits="userSpaceOnUse"><circle cx="4.5" cy="3.5" r="2.6" fill="#3a3a3c"/></pattern>
+      <linearGradient id="arena" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2c2c2e"/><stop offset="1" stop-color="#0d0d0e"/></linearGradient></defs>
+      <rect x="0" y="0" width="360" height="200" fill="#000"/><path d="M0 4 Q180 -6 360 4 L360 30 L0 30 Z" fill="url(#arena)"/>
+      ${[0, 1, 2, 3].map(i => `<path d="M${6 + i * 90} 31 L${92 + i * 90} 31 L${88 + i * 90} 44 L${10 + i * 90} 44 Z" fill="url(#seats)"/>`).join('')}`;
+    const floor = [[0, 0], [94, 0], [94, 50], [0, 50]];
+    const svg = `<svg viewBox="0 0 360 200" class="court3d">${crowd}
+      <path d="${path([[-4, -2], [98, -2], [98, 52], [-4, 52]])} Z" fill="#b9a585"/><path d="${path(floor)} Z" class="c3floor"/>
+      <path d="${path([[0, 50], [94, 50], [94, 52.2], [0, 52.2]])} Z" fill="#9c8b6f"/>
+      ${L(...floor, [0, 0])}${L([47, 0], [47, 50])}<path d="${path(circ(47, 25, 6))}" class="c3l"/>${end(false)}${end(true)}
+      ${shot}${hoop(false)}${hoop(true)}</svg>`;
+    // recent plays, newest first
+    const head = p => {
+      const t = (p.type && p.type.text) || '';
+      if (p.scoringPlay) return `+${p.scoreValue || ''} Point${p.scoreValue === 1 ? '' : 's'}`;
+      if (p.shootingPlay) return /free throw/i.test(t + p.text) ? 'Missed FT' : (p.pointsAttempted === 3 || /three point/i.test(p.text) ? 'Missed 3PT' : 'Missed Shot');
+      if (/rebound/i.test(t)) return 'Rebound';
+      if (/foul/i.test(t)) return 'Foul';
+      if (/turnover|bad pass|lost ball|traveling/i.test(t)) return 'Turnover';
+      if (/timeout/i.test(t)) return 'Timeout';
+      if (/substitution/i.test(t)) return 'Substitution';
+      return t || 'Play';
+    };
+    const recent = plays.slice(-4).reverse().map(p => {
+      const t = p.team && (p.team.id === away.team.id ? away : p.team.id === home.team.id ? home : null);
+      const sc = p.scoringPlay && t;
+      return `<div class="rp"><div class="rpl">${t ? imgTag(logoOf(t.team), 'sm') : '<span class="sm"></span>'}<i style="background:${t ? teamColor(t) : '#48484a'}"></i></div>
+        <div class="rpb"><div class="rph"><b>${esc(head(p))}</b><span class="rps"><em class="${sc && t === away ? 'on' : ''}">${esc(p.awayScore)}</em><em class="${sc && t === home ? 'on' : ''}">${esc(p.homeScore)}</em></span></div>
+        <small>${esc(p.clock ? p.clock.displayValue : '')} - ${esc(periodLabel(p))}</small><div class="rpt">${esc(p.text)}</div></div></div>`;
+    }).join('');
+    return `<div class="card courtcard">${svg}<div class="rplist">${recent}</div><button class="more" data-gtab="plays">Full Play-By-Play</button></div>`;
   }
 
   /* ---------- football: the field ---------- */
@@ -261,7 +336,7 @@ function GameScreen(id, lg) {
         <polygon points="0,${H / 2} ${line} ${W},${H / 2}" fill="${ca}" opacity=".3" clip-path="url(#wtop)"/>
         <polygon points="0,${H / 2} ${line} ${W},${H / 2}" fill="${chh}" opacity=".3" clip-path="url(#wbot)"/>
         <line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}" class="gridh"/>
-        <polyline points="${line}" fill="none" stroke="#fff" stroke-width="1.6"/>`;
+        <polyline points="${line}" fill="none" stroke="currentColor" stroke-width="1.6"/>`;
       head = `<div class="wphead"><span>${imgTag(logoOf(away.team), 'sm')} ${esc(away.team.abbreviation)}</span><b class="wpa"></b></div>`;
     } else {
       const max = Math.max(1, ...flow.map(p => Math.max(p.homeScore, p.awayScore)));
@@ -301,7 +376,7 @@ function GameScreen(id, lg) {
       card = `<div class="srow3"><div><b>${when}</b></div>${score}</div>${p.text ? `<div class="stext">${esc(p.text)}</div>` : ''}`;
     }
     const g = $('.chart.scrub .cur', el);
-    if (g) g.innerHTML = `<line x1="${x}" y1="0" x2="${x}" y2="${sc.H}" stroke="#fff" stroke-width="1"/><circle cx="${x}" cy="${y}" r="4" fill="#fff"/>`;
+    if (g) g.innerHTML = `<line x1="${x}" y1="0" x2="${x}" y2="${sc.H}" stroke="currentColor" stroke-width="1"/><circle cx="${x}" cy="${y}" r="4" fill="currentColor"/>`;
     const c = $('.scard', el); if (c) c.innerHTML = card;
   }
   function onScrub(e) {

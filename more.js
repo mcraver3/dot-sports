@@ -122,5 +122,5 @@ push('scores', ScoresScreen(), false);
 push('standings', StandingsScreen(), false);
 push('search', SearchScreen(), false);
 
-// Keep the app fresh: always ask GitHub for the newest files when online.
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+// No service worker: remove any old one. Freshness comes from the version check in app.js.
+if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())).catch(() => {});

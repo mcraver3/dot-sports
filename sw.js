@@ -1,13 +1,8 @@
-/* dot sports service worker — kept deliberately simple.
-   It caches nothing. When a new version of this file arrives, it clears any old caches
-   and reloads open copies of the app with a fresh address, so updates always show. */
+/* dot sports no longer uses a service worker.
+   This copy exists only to retire any older one on phones that still have it:
+   it clears old caches and removes itself. It never reloads pages. */
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil((async () => {
   for (const k of await caches.keys()) await caches.delete(k);
-  await self.clients.claim();
-  for (const c of await self.clients.matchAll({ type: 'window' })) {
-    const u = new URL(c.url); u.searchParams.set('r', Date.now());
-    try { await c.navigate(u.href); } catch (err) {}
-  }
+  await self.registration.unregister();
 })()));
-// no fetch handler: every request goes straight to the network
