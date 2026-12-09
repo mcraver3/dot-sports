@@ -1,0 +1,150 @@
+/* dot sports web — bones. Looks come later. */
+:root {
+  --bg: #000;
+  --card: #141414;
+  --line: #262626;
+  --text: #f2f2f2;
+  --dim: #8a8a8a;
+  --red: #ff3b30;
+  --tab-h: 64px;
+  --top: env(safe-area-inset-top, 0px);
+  --bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* ---------- lock the page so it feels like an app ---------- */
+html, body {
+  margin: 0; height: 100%; overflow: hidden;
+  background: var(--bg); color: var(--text);
+  overscroll-behavior: none;            /* no rubber-band, no pull-to-refresh */
+  -webkit-text-size-adjust: 100%;
+  -webkit-user-select: none; user-select: none;   /* no text selection */
+  -webkit-touch-callout: none;          /* no long-press menus */
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;           /* no double-tap zoom */
+  font-family: "Space Grotesk", -apple-system, system-ui, sans-serif;
+  font-size: 14px;
+}
+img { -webkit-user-drag: none; pointer-events: none; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+
+#app { position: fixed; inset: 0; overflow: hidden; }
+.tab { position: absolute; inset: 0; display: none; }
+.tab.active { display: block; }
+
+/* each screen in a tab's stack scrolls on its own */
+.screen {
+  position: absolute; inset: 0; background: var(--bg);
+  overflow-y: auto; overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: calc(var(--top) + 8px) 16px calc(var(--tab-h) + var(--bottom) + 24px);
+  box-sizing: border-box;
+  transition: transform .28s cubic-bezier(.2,.8,.2,1);
+  will-change: transform;
+}
+.screen.enter { transform: translateX(100%); }
+.screen.under { transform: translateX(-25%); }
+.screen.dragging { transition: none; }
+
+/* ---------- tab bar ---------- */
+#tabbar {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 50;
+  height: calc(var(--tab-h) + var(--bottom)); padding-bottom: var(--bottom);
+  display: flex; background: rgba(0,0,0,.92); border-top: 1px solid var(--line);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+}
+#tabbar button { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; color: var(--dim); }
+#tabbar button.on { color: var(--text); }
+#tabbar .ti { font-size: 8px; }
+#tabbar button.on .ti { color: var(--red); }
+
+/* ---------- headings ---------- */
+.title { font-family: "Doto", monospace; font-weight: 900; font-size: 32px; margin: 8px 0 12px; letter-spacing: -.5px; }
+.title .dot { color: var(--red); }
+.section { font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); margin: 20px 0 8px; }
+.empty { color: var(--dim); padding: 32px 0; text-align: center; }
+.updated { color: var(--dim); font-size: 10px; text-align: center; margin-top: 16px; }
+
+/* ---------- chips / strips ---------- */
+.strip { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px; padding: 0 16px 4px; scrollbar-width: none; }
+.strip::-webkit-scrollbar { display: none; }
+.chip { flex: none; min-height: 36px; padding: 0 14px; border-radius: 18px; border: 1px dashed #444; color: var(--dim); font-size: 14px; }
+.chip.on { background: var(--text); color: #000; border-color: var(--text); font-weight: 600; }
+.day { flex: none; width: 48px; height: 56px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--dim); font-size: 10px; text-transform: uppercase; letter-spacing: .08em; }
+.day b { font-family: "Doto", monospace; font-size: 18px; letter-spacing: 0; color: var(--text); }
+.day.on { background: var(--text); color: #000; }
+.day.on b { color: #000; }
+.day.today:not(.on) { color: var(--red); }
+.week { flex: none; min-width: 88px; height: 56px; padding: 0 12px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--text); font-size: 12px; font-weight: 600; }
+.week small { color: var(--dim); font-weight: 400; font-size: 10px; margin-top: 2px; }
+.week.on { background: var(--text); color: #000; }
+.week.on small { color: #444; }
+.filters { margin-top: 8px; }
+
+/* ---------- game cells ---------- */
+.cell { display: block; width: 100%; text-align: left; background: var(--card); border-radius: 14px; padding: 12px 14px; margin-bottom: 8px; box-sizing: border-box; }
+.cell .note { font-size: 10px; color: var(--dim); letter-spacing: .06em; text-transform: uppercase; margin-bottom: 6px; }
+.cell .body { display: flex; gap: 12px; align-items: center; }
+.cell .teams { flex: 1; min-width: 0; }
+.cell .status { width: 84px; flex: none; text-align: right; font-size: 12px; color: var(--dim); line-height: 1.35; }
+.cell .status.live { color: var(--red); font-weight: 600; }
+.trow { display: flex; align-items: center; gap: 8px; height: 30px; }
+.trow img { width: 24px; height: 24px; object-fit: contain; flex: none; }
+.trow .rk { font-size: 10px; color: var(--dim); width: 14px; text-align: right; flex: none; }
+.trow .nm { flex: 1; min-width: 0; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trow .rec { font-size: 10px; color: var(--dim); }
+.trow .sc { font-family: "Doto", monospace; font-size: 24px; min-width: 40px; text-align: right; }
+.trow.lose { color: var(--dim); }
+.trow .pos { color: var(--red); font-size: 9px; }
+.trow.fav .nm::after { content: " ★"; font-size: 10px; color: var(--dim); }
+.cell .sit { font-size: 12px; color: var(--text); margin-top: 6px; }
+.cell .sit.rz { color: var(--red); }
+.cell .odds { font-size: 10px; color: var(--dim); margin-top: 6px; }
+
+/* ---------- home team list ---------- */
+.team { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px dashed var(--line); }
+.team img { width: 36px; height: 36px; object-fit: contain; }
+.team .tn { font-size: 16px; font-weight: 500; }
+.team .ts { font-size: 12px; color: var(--dim); }
+.team .nx { margin-left: auto; text-align: right; font-size: 12px; color: var(--dim); }
+
+/* ---------- game page ---------- */
+.back { display: flex; align-items: center; gap: 6px; height: 44px; color: var(--dim); font-size: 14px; }
+.screen.game { padding-top: 0; }
+.ghead { position: sticky; top: 0; z-index: 5; background: var(--bg); margin: 0 -16px 12px; padding: calc(var(--top) + 4px) 16px 12px; border-bottom: 1px solid var(--line); }
+.gh-note { text-align: center; font-size: 10px; color: var(--dim); letter-spacing: .08em; text-transform: uppercase; margin-bottom: 8px; }
+.gh { display: flex; align-items: center; }
+.gh .side { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.gh .side img { width: 52px; height: 52px; object-fit: contain; }
+.gh .side .ab { font-weight: 600; }
+.gh .side .ab small { color: var(--dim); font-weight: 400; margin-right: 3px; }
+.gh .side .rec { font-size: 10px; color: var(--dim); }
+.gh .score { font-family: "Doto", monospace; font-size: 40px; width: 70px; text-align: center; }
+.gh .score.lose { color: var(--dim); }
+.gh .mid { width: 84px; text-align: center; font-size: 12px; color: var(--dim); line-height: 1.4; }
+.gh .mid.live { color: var(--red); font-weight: 600; }
+.card { background: var(--card); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+.card h3 { margin: 0 0 10px; font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); font-weight: 500; }
+table.ls { width: 100%; border-collapse: collapse; font-size: 12px; }
+table.ls th { color: var(--dim); font-weight: 400; padding: 4px 2px; text-align: center; }
+table.ls td { padding: 6px 2px; text-align: center; }
+table.ls td:first-child, table.ls th:first-child { text-align: left; }
+table.ls td.t { font-family: "Doto", monospace; font-size: 16px; }
+.leader { display: flex; align-items: center; padding: 8px 0; border-top: 1px dashed var(--line); }
+.leader:first-of-type { border-top: 0; }
+.leader .p { flex: 1; min-width: 0; }
+.leader .p.r { text-align: right; }
+.leader .v { font-family: "Doto", monospace; font-size: 24px; }
+.leader .n { font-size: 12px; }
+.leader .d { font-size: 10px; color: var(--dim); }
+.leader .c { width: 90px; text-align: center; font-size: 12px; color: var(--dim); }
+.srow { display: flex; padding: 7px 0; border-top: 1px dashed var(--line); font-size: 14px; }
+.srow:first-of-type { border-top: 0; }
+.srow span { width: 64px; }
+.srow span:last-child { text-align: right; }
+.srow em { flex: 1; text-align: center; font-style: normal; color: var(--dim); font-size: 12px; }
+.bar { display: flex; height: 6px; border-radius: 3px; overflow: hidden; margin: 8px 0 4px; background: #333; }
+.bar i { display: block; height: 100%; }
+.info div { padding: 4px 0; font-size: 14px; }
+.info small { color: var(--dim); }
+.spin { color: var(--dim); text-align: center; padding: 40px 0; font-size: 12px; letter-spacing: .14em; }
