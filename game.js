@@ -51,10 +51,10 @@ function GameScreen(id, lg) {
     const st = comp().status.type;
     s.live = st.state === 'in';
     const tabs = st.state === 'pre'
-      ? [['matchup', 'Matchup']]
-      : [['gamecast', 'Gamecast'], ['box', 'Box Score'], ['plays', 'Plays'], ['stats', 'Team Stats'], ['matchup', 'Matchup']];
+      ? [['matchup', 'Gamecast']]
+      : [['gamecast', 'Gamecast'], ['box', 'Box Score'], ['plays', 'Play-by-Play'], ['stats', 'Team Stats'], ['matchup', 'Matchup']];
     if (!tab || !tabs.some(t => t[0] === tab)) tab = tabs[0][0];
-    let h = header() + (tabs.length > 1 ? chips(tabs, tab, 'data-gtab') : '');
+    let h = header() + tabsBar(tabs, tab, 'data-gtab');
     if (tab === 'gamecast') h += gamecast();
     if (tab === 'box') h += boxScore();
     if (tab === 'plays') h += plays();
@@ -66,22 +66,27 @@ function GameScreen(id, lg) {
 
   function header() {
     const c = comp(), st = c.status.type, away = side('away'), home = side('home');
-    const sideH = x => {
-      const rank = x.rank && x.rank <= 25 ? `<small>${x.rank}</small>` : '';
-      const rec = x.record && x.record[0] ? (x.record[0].summary || x.record[0].displayValue) : '';
-      const poss = s.live && c.situation && c.situation.possession === x.team.id ? ' <span class="pos">●</span>' : '';
-      return `<div class="side" data-team="${esc(x.team.id)}" data-league="${lg.key}">${imgTag(logoOf(x.team), 'lg')}<div class="ab">${rank}${esc(x.team.abbreviation)}${poss}</div><div class="rec">${esc(rec)}</div></div>`;
-    };
-    const score = (x, o) => st.state === 'pre' ? '' : `<div class="score${st.state === 'post' && Number(x.score) < Number(o.score) ? ' lose' : ''}">${esc(x.score)}</div>`;
+    const pre = st.state === 'pre';
+    const lose = (x, o) => st.state === 'post' && Number(x.score) < Number(o.score);
+    const rec = x => x.record && x.record[0] ? (x.record[0].summary || x.record[0].displayValue) : '';
+    const rank = x => x.rank && x.rank <= 25 ? `<small>${x.rank}</small> ` : '';
+    const fav = x => isFav(lg.key, x.team.id) ? '<i class="star">★</i>' : '';
+    const poss = x => s.live && c.situation && c.situation.possession === x.team.id ? '<i class="pos">●</i>' : '';
+    const logo = x => `<div class="glogo" data-team="${esc(x.team.id)}" data-league="${lg.key}">${imgTag(logoOf(x.team), 'lg')}</div>`;
+    const score = (x, o, right) => pre ? `<div class="gname${right ? ' r' : ''}"><b>${rank(x)}${esc(x.team.abbreviation)}</b><span>${esc(rec(x))}</span></div>`
+      : `<div class="gscore${lose(x, o) ? ' lose' : ''}${right ? ' r' : ''}">${right ? '' : ''}${esc(x.score)}${!lose(x, o) && st.state === 'post' ? `<i class="arrow">${right ? '▶' : '◀'}</i>` : ''}</div>`;
     let mid;
-    if (st.state === 'pre') {
+    if (pre) {
       const dt = new Date(c.date);
       const line = d.pickcenter && d.pickcenter[0] && d.pickcenter[0].details;
       const tv = c.broadcasts && c.broadcasts[0] && c.broadcasts[0].media ? c.broadcasts[0].media.shortName : '';
-      mid = `<div class="mid">${DOW[dt.getDay()]} ${dt.getMonth() + 1}/${dt.getDate()}<br><b style="color:var(--text)">${time(dt)}</b>${line ? '<br>' + esc(line) : ''}${tv ? '<br>' + esc(tv) : ''}</div>`;
-    } else mid = `<div class="mid${s.live ? ' live' : ''}">${esc(st.shortDetail)}</div>`;
-    return `<div class="ghead">${backBtn}${d.header.gameNote ? `<div class="gh-note">${esc(d.header.gameNote)}</div>` : ''}
-      <div class="gh">${sideH(away)}${score(away, home)}${mid}${score(home, away)}${sideH(home)}</div></div>`;
+      mid = `<div class="gmid"><b>${time(dt)}</b>${line ? `<span>${esc(line)}</span>` : ''}${tv ? `<span class="tvb">${esc(tv)}</span>` : ''}</div>`;
+    } else mid = `<div class="gmid${s.live ? ' live' : ''}"><b>${esc(st.shortDetail)}</b></div>`;
+    const under = pre ? '' : `<div class="gunder"><span>${fav(away)}${rank(away)}${esc(away.team.abbreviation)}${poss(away)}</span><span>${esc(rec(away))}</span><span></span><span>${esc(rec(home))}</span><span>${rank(home)}${esc(home.team.abbreviation)}${fav(home)}${poss(home)}</span></div>`;
+    return `<div class="ghead" style="--ca:#${rawColor(away)};--ch:#${rawColor(home)}">
+      <div class="gtop">${backBtn}</div>
+      ${d.header.gameNote ? `<div class="gh-note">${esc(d.header.gameNote)}</div>` : ''}
+      <div class="gh">${logo(away)}${score(away, home)}${mid}${score(home, away, true)}${logo(home)}</div>${under}</div>`;
   }
 
   /* ---------- line score ---------- */
@@ -155,7 +160,7 @@ function GameScreen(id, lg) {
       head = `<div class="srow" style="border:0"><span style="color:${ca}">${esc(away.team.abbreviation)} ${esc(away.score)}</span><em>${changes} lead changes</em><span style="color:${chh}">${esc(home.team.abbreviation)} ${esc(home.score)}</span></div>`;
       body = `<polyline points="${pl('awayScore')}" fill="none" stroke="${ca}" stroke-width="2"/><polyline points="${pl('homeScore')}" fill="none" stroke="${chh}" stroke-width="2"/>`;
     }
-    const toggle = canFlow && wp.length ? chips([['wp', 'Win Probability'], ['flow', 'Game Flow']], chart, 'data-chart') : '';
+    const toggle = canFlow && wp.length ? seg2([['wp', 'Win Probability'], ['flow', 'Game Flow']], chart, 'data-chart') : '';
     return `<div class="card"><h3>Probabilities &amp; game flow</h3>${toggle}${head}<svg viewBox="0 0 ${W} ${H}" class="chart">${body}</svg></div>`;
   }
 
@@ -226,12 +231,12 @@ function GameScreen(id, lg) {
       if (!sh || sa.displayValue == null) return '';
       const va = parseFloat(sa.displayValue), vh = parseFloat(sh.displayValue);
       const bar = isFinite(va) && isFinite(vh) && va + vh > 0 && !/[-:]/.test(sa.displayValue)
-        ? `<div class="bar"><i style="width:${100 * va / (va + vh)}%;background:${ca}"></i><i style="width:${100 * vh / (va + vh)}%;background:${chh}"></i></div>` : '';
+        ? `<div class="bar"><i class="hatch" style="width:${100 * va / (va + vh)}%;--c:${ca}"></i><i style="width:${100 * vh / (va + vh)}%;background:${chh}"></i></div>` : '';
       return `<div class="srow"><span>${esc(sa.displayValue)}</span><em>${esc(sa.label)}</em><span>${esc(sh.displayValue)}</span></div>${bar}`;
     }).join('');
     if (!rows) return '';
     const title = comp().status.type.state === 'pre' ? 'Team stats · season averages' : 'Team stats';
-    return `<div class="card"><h3>${title}</h3><div class="srow" style="border:0"><span>${imgTag(logoOf(away.team), 'sm')}</span><em></em><span>${imgTag(logoOf(home.team), 'sm')}</span></div>${rows}${keyOnly ? `<button class="more" data-gtab="stats">Full team stats ›</button>` : ''}</div>`;
+    return `<div class="card"><h3>${title}</h3><div class="tshead">${imgTag(logoOf(away.team), 'sm')}<span class="key hatch" style="--c:${ca}"></span><b>${esc(away.team.abbreviation)}</b><em></em><b>${esc(home.team.abbreviation)}</b><span class="key" style="background:${chh}"></span>${imgTag(logoOf(home.team), 'sm')}</div>${rows}${keyOnly ? `<button class="more" data-gtab="stats">Full team stats ›</button>` : ''}</div>`;
   }
 
   /* ---------- box score ---------- */
@@ -241,7 +246,7 @@ function GameScreen(id, lg) {
     const away = side('away'), home = side('home');
     const t = boxSide === 'home' ? home : away;
     const team = bp.find(x => x.team.id === t.team.id) || bp[0];
-    let h = chips([['away', esc(away.team.displayName || away.team.abbreviation)], ['home', esc(home.team.displayName || home.team.abbreviation)]], boxSide, 'data-box');
+    let h = seg2([['away', imgTag(logoOf(away.team), 'xs') + ' ' + esc(away.team.location || away.team.abbreviation)], ['home', imgTag(logoOf(home.team), 'xs') + ' ' + esc(home.team.location || home.team.abbreviation)]], boxSide, 'data-box');
     for (const cat of team.statistics || []) {
       const labels = cat.labels || [];
       const ath = cat.athletes || [];
@@ -357,7 +362,7 @@ function GameScreen(id, lg) {
       const dt = new Date(e.gameDate);
       return `<tr data-game="${esc(e.id)}" data-league="${lg.key}"><td>${dt.getMonth() + 1}/${dt.getDate()}/${String(dt.getFullYear()).slice(2)}</td><td>${esc(e.atVs)} ${imgTag(e.opponentLogo, 'xs')} ${esc(e.opponent ? e.opponent.abbreviation : '')}</td><td><b class="${e.gameResult === 'W' ? 'w' : 'l'}">${esc(e.gameResult)}</b> ${esc(e.score)}</td></tr>`;
     }).join('');
-    return `<div class="card"><h3>Last five games</h3>${chips([['away', esc(away.team.location || away.team.abbreviation)], ['home', esc(home.team.location || home.team.abbreviation)]], fiveSide, 'data-five')}<table class="ls l5">${rows}</table></div>`;
+    return `<div class="card"><h3>Last five games</h3>${seg2([['away', imgTag(logoOf(away.team), 'xs') + ' ' + esc(away.team.location || away.team.abbreviation)], ['home', imgTag(logoOf(home.team), 'xs') + ' ' + esc(home.team.location || home.team.abbreviation)]], fiveSide, 'data-five')}<table class="ls l5">${rows}</table></div>`;
   }
 
   function injuries() {

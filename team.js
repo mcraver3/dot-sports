@@ -35,12 +35,13 @@ function TeamScreen(id, lg0) {
   const el = s.el;
   let lg = lg0, view = 'schedule', team = null, sched = null, roster = null, stats = null, stand = null;
   const sortBy = {};
-  el.innerHTML = `${backBtn}<div class="tbody"><div class="spin">LOADING</div></div>`;
+  el.classList.add('teampage');
+  el.innerHTML = `<div class="tbody">${backBtn}<div class="spin">LOADING</div></div>`;
 
   el.addEventListener('click', e => {
     const b = e.target.closest('[data-view],[data-fav],[data-sport],[data-sort]'); if (!b) return;
     if (b.dataset.view) { view = b.dataset.view; load(); }
-    if (b.dataset.sport) { lg = LG[b.dataset.sport]; team = sched = roster = stats = stand = null; s.scrolled = false; s.refresh(); }
+    if (b.dataset.sport) { lg = LG[b.dataset.sport]; team = sched = roster = stats = stand = null; month = null; s.refresh(); }
     if (b.dataset.sort) { const [g, k] = b.dataset.sort.split('|'); sortBy[g] = k; draw(); }
     if (b.dataset.fav) {
       const k = `${lg.key}:${id}`;
@@ -85,31 +86,19 @@ function TeamScreen(id, lg0) {
     } catch (e) { if (view !== 'schedule') $('.tview', el).innerHTML = `<div class="empty">Couldn't load this.</div>`; }
   }
 
-  const sc = x => x == null ? '' : (typeof x === 'object' ? x.displayValue : x);
+  let month = null;
+  el.addEventListener('click', e => { const b = e.target.closest('[data-month]'); if (b) { month = b.dataset.month; draw(); } });
   function scheduleHTML() {
     if (!sched.length) return `<div class="empty">No games.</div>`;
-    let html = '', month = '';
-    for (const ev of sched) {
-      const c = ev.competitions[0], st = c.status.type, d = new Date(ev.date);
-      const me = c.competitors.find(x => x.team.id === String(id)), opp = c.competitors.find(x => x.team.id !== String(id));
-      if (!me || !opp) continue;
-      const m = d.toLocaleDateString([], { month: 'long', year: 'numeric' });
-      if (m !== month) { html += `<div class="section">${m}</div>`; month = m; }
-      const rk = opp.curatedRank && opp.curatedRank.current <= 25 ? `<small>${opp.curatedRank.current}</small> ` : '';
-      let res;
-      if (st.state === 'post') {
-        res = `<b class="${me.winner ? 'w' : 'l'}">${me.winner ? 'W' : 'L'}</b> ${esc(sc(me.score))}-${esc(sc(opp.score))}${st.shortDetail !== 'Final' ? ' ' + esc(st.shortDetail.replace('Final/', '')) : ''}`;
-      } else if (st.state === 'in') res = `<span class="liveTxt">${esc(sc(me.score))}-${esc(sc(opp.score))} · ${esc(st.shortDetail)}</span>`;
-      else {
-        const tv = c.broadcasts && c.broadcasts[0] && c.broadcasts[0].media ? c.broadcasts[0].media.shortName : '';
-        res = `${ev.timeValid === false ? 'TBD' : time(d)}${tv ? ' · ' + esc(tv) : ''}`;
-      }
-      html += `<div class="srow2${st.state !== 'post' ? ' up' : ''}" data-game="${esc(ev.id)}" data-league="${lg.key}">
-        <span class="dt">${DOW[d.getDay()]} ${d.getMonth() + 1}/${d.getDate()}</span>
-        <span class="op" data-team="${esc(opp.team.id)}" data-league="${lg.key}">${me.homeAway === 'home' ? 'vs' : '@'} ${imgTag(logoOf(opp.team), 'xs')} ${rk}${esc(opp.team.shortDisplayName || opp.team.abbreviation)}</span>
-        <span class="rs">${res}</span></div>`;
+    const key = ev => { const d = new Date(ev.date); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; };
+    const months = [];
+    for (const ev of sched) { const k = key(ev); let m = months.find(x => x.k === k); if (!m) months.push(m = { k, d: new Date(ev.date), n: 0 }); m.n++; }
+    if (!month || !months.some(m => m.k === month)) {           // default: the month of the next game (or the last month)
+      const nx = sched.find(ev => ev.competitions[0].status.type.state !== 'post');
+      month = nx ? key(nx) : months[months.length - 1].k;
     }
-    return html;
+    const tabs = `<div class="mtabs">${months.map(m => `<button class="${m.k === month ? 'on' : ''}" data-month="${m.k}">${m.d.toLocaleDateString([], { month: 'short' }).toUpperCase()}<small>${m.n} GAME${m.n === 1 ? '' : 'S'}</small></button>`).join('')}</div>`;
+    return tabs + `<div class="list">${sched.filter(ev => key(ev) === month).map(ev => gameCell(ev, lg, true)).join('')}</div>`;
   }
 
   function rosterHTML() {
@@ -135,9 +124,9 @@ function TeamScreen(id, lg0) {
       const list = (byGroup[g] || []).filter(p => p.m[k] && p.m[k].v != null && (!low || (p.m.innings && p.m.innings.v >= 10)));
       if (!list.length) return '';
       const best = list.reduce((b, p) => (low ? p.m[k].v < b.m[k].v : p.m[k].v > b.m[k].v) ? p : b);
-      return `<div class="lcard" data-player="${esc(best.a.id)}" data-league="${lg.key}"><small>${label}</small>${imgTag(best.a.headshot && best.a.headshot.href, 'hs')}<b>${esc(best.m[k].d)}</b><span>${esc(best.a.shortName)}</span></div>`;
+      return `<div class="lcard" data-player="${esc(best.a.id)}" data-league="${lg.key}"><small>${label}</small><div class="lc">${imgTag(best.a.headshot && best.a.headshot.href, 'hs')}<div><span>${esc(best.a.shortName)} <em>${esc(best.a.position ? best.a.position.abbreviation : '')}</em></span><b>${esc(best.m[k].d)}</b></div></div></div>`;
     }).join('');
-    let h = `<div class="section">${esc(stats.season ? stats.season.displayName : '')} · team leaders</div><div class="strip lcards">${cards}</div>`;
+    let h = `<div class="pill season">${esc(stats.season ? stats.season.displayName : '')}</div><div class="section">Team Leaders</div><div class="lcards">${cards}</div>`;
     for (const r of res) {
       const cols = STATCOLS[r.name];
       if (!cols) continue;
@@ -161,20 +150,19 @@ function TeamScreen(id, lg0) {
   function draw() {
     if (!team) return;
     const fav = isFav(lg.key, id);
-    const sportSwitch = lg.college ? chips([['cbb', 'Basketball'], ['cfb', 'Football']], lg.key, 'data-sport') : '';
-    const views = [['schedule', 'Schedule'], ['stats', 'Stats'], ['roster', 'Roster'], ['standings', 'Standings']];
+    const sportName = { cbb: "Men's College Basketball", cfb: 'College Football', nfl: 'NFL', nba: 'NBA', mlb: 'MLB' }[lg.key];
+    const sportSwitch = lg.college ? `<button class="sportsw" data-sport="${lg.key === 'cbb' ? 'cfb' : 'cbb'}">${sportName} <i>⇄</i></button>` : `<div class="sportsw">${sportName}</div>`;
+    const views = [['schedule', 'Scores'], ['standings', 'Standings'], ['stats', 'Stats'], ['roster', 'Roster']];
+    const col = '#' + ((team.color && !/^0{6}$/.test(team.color)) ? team.color : '333333');
     $('.tbody', el).innerHTML = `
-      <div class="thead">${imgTag(team.logo, 'tl')}
-        <div><div class="title" style="margin:0">${esc(team.location || team.displayName)}</div>
-        <div class="ts">${esc(lg.name)} · ${esc(team.recordSummary || '')}${team.standingSummary ? ' · ' + esc(team.standingSummary) : ''}</div></div>
-        <button class="chip${fav ? ' on' : ''}" data-fav="1">${fav ? 'Following' : 'Follow'}</button></div>
-      ${sportSwitch}${chips(views, view, 'data-view')}
+      <div class="thero" style="--tc:${col}"><img class="bglogo" src="${esc(team.logo || '')}" alt="">
+        <div class="ttop">${backBtn}<button class="follow${fav ? ' on' : ''}" data-fav="1">${fav ? 'Following' : 'Follow'}</button></div>
+        <div class="tname">${esc(team.location || team.displayName)}</div>
+        <div class="trec">${esc(team.recordSummary || '')}${team.standingSummary ? ' · ' + esc(team.standingSummary) : ''}</div>
+        ${sportSwitch}</div>
+      ${tabsBar(views, view, 'data-view')}
       <div class="tview">${view === 'schedule' ? scheduleHTML() : view === 'roster' ? rosterHTML() : view === 'stats' ? statsHTML() : standingsHTML()}</div>`;
-    if (view === 'schedule' && !s.scrolled) {
-      s.scrolled = true;
-      const nx = $('.srow2.up', el);
-      if (nx) el.scrollTop = nx.offsetTop - 260;
-    }
+    setTimeout(() => { const m = $('.mtabs .on', el); if (m) m.parentNode.scrollLeft = m.offsetLeft - 16; }, 0);
   }
   return s;
 }
@@ -243,7 +231,7 @@ function PlayerScreen(id, lg) {
       ${t.id ? `<div class="ts tlink" data-team="${esc(t.id)}" data-league="${lg.key}">${imgTag(logoOf(t), 'xs')} ${esc(t.displayName || '')} ›</div>` : ''}</div></div>`;
     if (stats.length) h += `<div class="card"><h3>${esc(a.statsSummary.displayName || 'Stats')}</h3><div class="stgrid">${stats.map(x =>
       `<div><b>${esc(x.displayValue)}</b><span>${esc(x.abbreviation || x.shortDisplayName)}</span>${x.rankDisplayValue ? `<small>${esc(x.rankDisplayValue)}</small>` : ''}</div>`).join('')}</div></div>`;
-    h += chips([['overview', 'Overview'], ['games', 'Game log'], ['career', 'Career']], view, 'data-pview');
+    h += tabsBar([['overview', 'Overview'], ['games', 'Game Log'], ['career', 'Stats']], view, 'data-pview');
     if (view === 'overview') h += gameLog(5) + bio();
     if (view === 'games') h += gameLog(999);
     if (view === 'career') h += careerHTML();

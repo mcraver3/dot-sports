@@ -8,7 +8,7 @@ function StandingsScreen() {
   const st = { lg: LG.cbb, view: 'poll0' };
   const cache = {};
   el.innerHTML = `<div class="title">Standings</div>
-    <div class="strip">${LEAGUES.filter(l => l.key !== 'ufc').map(l => `<button class="chip" data-slg="${l.key}">${l.name}</button>`).join('')}</div>
+    <div class="utabs">${LEAGUES.filter(l => l.key !== 'ufc').map(l => `<button class="ut" data-slg="${l.key}">${l.name}</button>`).join('')}</div>
     <div class="sviews"></div><div class="slist"><div class="spin">LOADING</div></div>`;
   el.addEventListener('click', e => {
     const b = e.target.closest('[data-slg],[data-sv]'); if (!b) return;
@@ -29,7 +29,7 @@ function StandingsScreen() {
         cache[k].table = await api(`https://site.api.espn.com/apis/v2/sports/${lg.path}/standings${k === 'nfl' || k === 'mlb' ? '?level=3' : ''}`);
       if (lg !== st.lg) return;
       const polls = (cache[k].polls && cache[k].polls.rankings) || [];
-      $('.sviews', el).innerHTML = lg.college ? chips(polls.map((p, i) => ['poll' + i, esc(p.shortName || p.name)]).concat([['table', 'Conferences']]), st.view, 'data-sv') : '';
+      $('.sviews', el).innerHTML = lg.college ? `<div class="pillrow">${polls.map((p, i) => ['poll' + i, esc(p.shortName || p.name)]).concat([['table', 'Conferences']]).map(([k, l]) => `<button class="pill${k === st.view ? ' on' : ''}" data-sv="${k}">${l}</button>`).join('')}</div>` : '';
       let h = '';
       if (st.view.startsWith('poll')) h = pollHTML(polls[+st.view.slice(4)], lg);
       else {
