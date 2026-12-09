@@ -133,6 +133,24 @@ document.getElementById('tabbar').addEventListener('click', e => {
   });
 })();
 
+// Tap the iPhone status bar → jump to the top (like native apps).
+// iOS only does this for the page itself, so the page is kept 1px scrolled; when iOS scrolls it to 0, we scroll the current screen up.
+(function statusBarTap() {
+  const spacer = document.createElement('div');
+  spacer.style.cssText = 'height:calc(100vh + 60px);width:1px;pointer-events:none';
+  document.body.appendChild(spacer);
+  const park = () => { if (window.scrollY !== 30) window.scrollTo(0, 30); };
+  window.addEventListener('load', () => setTimeout(park, 50));
+  setTimeout(park, 300);
+  let t = null;
+  window.addEventListener('scroll', () => {
+    if (window.scrollY < 5) {
+      const s = topScreen(); if (s) s.el.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    clearTimeout(t); t = setTimeout(park, 400);
+  }, { passive: true });
+})();
+
 // No pinch zoom, no double-tap zoom.
 document.addEventListener('gesturestart', e => e.preventDefault());
 document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });

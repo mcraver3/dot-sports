@@ -5,15 +5,17 @@
 function StandingsScreen() {
   const s = stdScreen();
   const el = s.el;
-  const st = { lg: LG.cbb, view: 'poll0' };
+  const st = { lg: LG.cbb, view: null, bpage: null };
   const cache = {};
   el.innerHTML = `<div class="title">Standings</div>
     <div class="utabs">${LEAGUES.filter(l => l.key !== 'ufc').map(l => `<button class="ut" data-slg="${l.key}">${l.name}</button>`).join('')}</div>
     <div class="sviews"></div><div class="slist"><div class="spin">LOADING</div></div>`;
   el.addEventListener('click', e => {
-    const b = e.target.closest('[data-slg],[data-sv]'); if (!b) return;
-    if (b.dataset.slg) { st.lg = LG[b.dataset.slg]; st.view = st.lg.college ? 'poll0' : 'table'; }
+    const b = e.target.closest('[data-slg],[data-sv],[data-bpage]'); if (!b) return;
+    if (b.dataset.bpage) { st.bpage = b.dataset.bpage; $('.slist', el).innerHTML = bracketHTML(cache[st.lg.key].bracket, st.bpage); return; }
+    if (b.dataset.slg) { st.lg = LG[b.dataset.slg]; st.view = st.lg.college ? null : 'table'; st.bpage = null; }
     if (b.dataset.sv) st.view = b.dataset.sv;
+    if (b.dataset.bpage) st.bpage = b.dataset.bpage;
     s.refresh();
   });
 
@@ -25,13 +27,21 @@ function StandingsScreen() {
       const k = lg.key;
       if (!cache[k]) cache[k] = {};
       if (lg.college && !cache[k].polls) cache[k].polls = await api(`${API}/${lg.path}/rankings`);
+      // bracket: only once it's released (checked every 10 min)
+      if (lg.college && (cache[k].bracketAt || 0) < Date.now() - 600000) {
+        cache[k].bracket = await loadBracket(lg).catch(() => null); cache[k].bracketAt = Date.now();
+      }
+      if (!st.view) st.view = cache[k].bracket ? 'bracket' : 'poll0';     // bracket first while it's out
+      if (st.view === 'bracket' && !cache[k].bracket) st.view = 'poll0';
       if ((!lg.college || st.view === 'table') && !cache[k].table)
         cache[k].table = await api(`https://site.api.espn.com/apis/v2/sports/${lg.path}/standings${k === 'nfl' || k === 'mlb' ? '?level=3' : ''}`);
       if (lg !== st.lg) return;
       const polls = (cache[k].polls && cache[k].polls.rankings) || [];
-      $('.sviews', el).innerHTML = lg.college ? `<div class="pillrow">${polls.map((p, i) => ['poll' + i, esc(p.shortName || p.name)]).concat([['table', 'Conferences']]).map(([k, l]) => `<button class="pill${k === st.view ? ' on' : ''}" data-sv="${k}">${l}</button>`).join('')}</div>` : '';
+      const bk = cache[k].bracket ? [['bracket', lg.key === 'cfb' ? 'CFP Bracket' : 'Bracket']] : [];
+      $('.sviews', el).innerHTML = lg.college ? `<div class="pillrow">${bk.concat(polls.map((p, i) => ['poll' + i, esc(p.shortName || p.name)])).concat([['table', 'Conferences']]).map(([k, l]) => `<button class="pill${k === st.view ? ' on' : ''}" data-sv="${k}">${l}</button>`).join('')}</div>` : '';
       let h = '';
-      if (st.view.startsWith('poll')) h = pollHTML(polls[+st.view.slice(4)], lg);
+      if (st.view === 'bracket') h = bracketHTML(cache[k].bracket, st.bpage);
+      else if (st.view.startsWith('poll')) h = pollHTML(polls[+st.view.slice(4)], lg);
       else {
         let groups = standingsGroups(cache[k].table);
         // your teams' groups first
