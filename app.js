@@ -5,7 +5,7 @@
 
 // Version check: when you open the app (or every few minutes), ask the site which version is current.
 // If it's newer than what's running, reload so changes show up without closing the app.
-const APP_VERSION = '13';
+const APP_VERSION = '14';
 // Light / dark follows the phone. Screens redraw when it changes.
 const LIGHT = () => window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches;
 if (window.matchMedia) matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
@@ -25,13 +25,21 @@ setTimeout(checkForUpdate, 3000);
 const API = 'https://site.api.espn.com/apis/site/v2/sports';
 
 const LEAGUES = [
-  { key: 'nfl', name: 'NFL', path: 'football/nfl', mode: 'week' },
-  { key: 'cfb', name: 'CFB', path: 'football/college-football', mode: 'week', groups: 80, college: true },
-  { key: 'nba', name: 'NBA', path: 'basketball/nba', mode: 'day' },
-  { key: 'cbb', name: 'CBB', path: 'basketball/mens-college-basketball', mode: 'day', groups: 50, college: true },
-  { key: 'mlb', name: 'MLB', path: 'baseball/mlb', mode: 'day' },
-  { key: 'ufc', name: 'UFC', path: 'mma/ufc', mode: 'event' },
+  { key: 'nfl', name: 'NFL', path: 'football/nfl', mode: 'week', logo: 'teamlogos/leagues/500/nfl.png' },
+  { key: 'cfb', name: 'CFB', path: 'football/college-football', mode: 'week', groups: 80, college: true, sport: 'football', logo: 'espn/misc_logos/500/ncaa.png' },
+  { key: 'nba', name: 'NBA', path: 'basketball/nba', mode: 'day', logo: 'teamlogos/leagues/500/nba.png' },
+  { key: 'cbb', name: 'CBB', path: 'basketball/mens-college-basketball', mode: 'day', groups: 50, college: true, sport: 'basketball', logo: 'espn/misc_logos/500/ncaa.png' },
+  { key: 'mlb', name: 'MLB', path: 'baseball/mlb', mode: 'day', logo: 'teamlogos/leagues/500/mlb.png' },
+  { key: 'ufc', name: 'UFC', path: 'mma/ufc', mode: 'event', logo: 'teamlogos/leagues/500/ufc.png' },
 ];
+const lgLogo = l => `https://a.espncdn.com/combiner/i?img=/i/${l.logo}&w=80&h=80`;
+
+// Small sport badge for college teams (football vs basketball), like ESPN's favorites row.
+const SPORT_ICON = {
+  football: `<svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="12" rx="10" ry="6.2" transform="rotate(-35 12 12)" fill="#8b4a22"/><g stroke="#fff" stroke-width="1.6" stroke-linecap="round" transform="rotate(-35 12 12)"><path d="M8.2 12h7.6"/><path d="M10 10.6v2.8M12 10.6v2.8M14 10.6v2.8"/><path d="M4.3 9.6v4.8M19.7 9.6v4.8" stroke-width="1.2"/></g></svg>`,
+  basketball: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#e8742b"/><g fill="none" stroke="#2a1608" stroke-width="1.3"><path d="M2 12h20M12 2v20"/><path d="M5.2 4.8c3 2.2 3 12.2 0 14.4M18.8 4.8c-3 2.2-3 12.2 0 14.4"/></g></svg>`,
+};
+const sportBadge = lg => lg && lg.sport ? `<i class="sbadge" title="${lg.sport === 'football' ? 'Football' : 'Basketball'}">${SPORT_ICON[lg.sport]}</i>` : '';
 const LG = Object.fromEntries(LEAGUES.map(l => [l.key, l]));
 
 // Favorites: "league:teamID". Saved on the phone.
@@ -312,7 +320,7 @@ function HomeScreen() {
       s.live = games.some(g => isLive(g.ev));
       const gameIds = new Set(games.map(g => g.ev.id));
 
-      let html = `<div class="favs">${s.teams.filter(Boolean).map(({ lg, t }) => `<div class="fav" data-team="${esc(t.id)}" data-league="${lg.key}"><span>${imgTag(t.logo, 'fl')}</span><small>${esc(t.abbreviation || '')}</small></div>`).join('')}</div>`;
+      let html = `<div class="favs">${s.teams.filter(Boolean).map(({ lg, t }) => `<div class="fav" data-team="${esc(t.id)}" data-league="${lg.key}"><span>${imgTag(t.logo, 'fl')}${sportBadge(lg)}</span><small>${esc(t.abbreviation || '')}</small></div>`).join('')}</div>`;
       html += `<div class="section">Your games</div>`;
       html += games.length ? `<div class="list">${games.map(g => gameCell(g.ev, g.lg)).join('')}</div>` : `<div class="empty">No games today.</div>`;
       html += `<div class="section">My teams</div><div class="list">`;
@@ -351,7 +359,7 @@ function ScoresScreen() {
   const groupName = k => k === 'top25' ? 'Top 25' : k === 'all' ? 'All Games' : ((CONFS[st.lg.key] || []).find(c => c[0] === k) || [, 'Conference'])[1];
 
   el.innerHTML = `<div class="title">Scores</div>
-    <div class="utabs lgs">${LEAGUES.map(l => `<button class="ut" data-lg="${l.key}">${l.name}</button>`).join('')}</div>
+    <div class="utabs lgs">${LEAGUES.map(l => `<button class="ut" data-lg="${l.key}"><img class="lgl" src="${lgLogo(l)}" alt="" onerror="this.remove()">${l.name}</button>`).join('')}</div>
     <div class="strip dates" style="margin-top:12px"></div>
     <div class="strip filters"></div>
     <div class="sclist"><div class="spin">LOADING</div></div>`;
