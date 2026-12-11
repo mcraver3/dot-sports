@@ -5,7 +5,7 @@
 
 // Version check: when you open the app (or every few minutes), ask the site which version is current.
 // If it's newer than what's running, reload so changes show up without closing the app.
-const APP_VERSION = '14';
+const APP_VERSION = '15';
 // Light / dark follows the phone. Screens redraw when it changes.
 const LIGHT = () => window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches;
 if (window.matchMedia) matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
@@ -69,6 +69,40 @@ function scoreboardURL(lg, q = '') {
   let u = `${API}/${lg.path}/scoreboard?${q}`;
   if (lg.groups) u += `&groups=${lg.groups}&limit=300`;
   return u;
+}
+
+/* ---------------- game-day summaries (dims empty days on the Scores date strip) ----------------
+   For each league + day (or week) we keep a tiny list of its games: [team1, team2, conf1, conf2, ranked].
+   Saved on the phone, so it's only downloaded once; finished days never reload, upcoming ones every 6 hours. */
+const DAYSUM_KEY = 'daysum1';
+let DAYSUM = (() => { try { return JSON.parse(localStorage.getItem(DAYSUM_KEY)) || {}; } catch (e) { return {}; } })();
+function saveDaySum() {
+  const keys = Object.keys(DAYSUM);
+  if (keys.length > 500) keys.sort((a, b) => DAYSUM[a].at - DAYSUM[b].at).slice(0, keys.length - 500).forEach(k => delete DAYSUM[k]);
+  try { localStorage.setItem(DAYSUM_KEY, JSON.stringify(DAYSUM)); } catch (e) {}
+}
+function putDaySum(lg, key, events, past) {
+  const g = (events || []).map(ev => {
+    const cs = ev.competitions[0].competitors;
+    return [cs[0] && cs[0].team && cs[0].team.id, cs[1] && cs[1].team && cs[1].team.id,
+      cs[0] && cs[0].team && cs[0].team.conferenceId, cs[1] && cs[1].team && cs[1].team.conferenceId,
+      cs.some(c => c.curatedRank && c.curatedRank.current <= 25) ? 1 : 0];
+  });
+  const done = past || (g.length > 0 && (events || []).every(ev => ev.competitions[0].status.type.state === 'post'));
+  DAYSUM[`${lg.key}|${key}`] = { at: Date.now(), done, g };
+}
+const daySumStale = (lg, key) => { const e = DAYSUM[`${lg.key}|${key}`]; return !e || (!e.done && Date.now() - e.at > 6 * 3600000); };
+// Same rule as the Scores list: your teams always show; otherwise the chosen group (All / Top 25 / a conference).
+function sumGameShows(g, lg, group) {
+  if (isFav(lg.key, g[0]) || isFav(lg.key, g[1])) return true;
+  if (!lg.college || group === 'all') return true;
+  if (group === 'top25') return !!g[4];
+  return String(g[2]) === group || String(g[3]) === group;
+}
+// true = has games, false = none, null = not known yet
+function dayHasGames(lg, key, group) {
+  const e = DAYSUM[`${lg.key}|${key}`];
+  return e ? e.g.some(g => sumGameShows(g, lg, group)) : null;
 }
 
 /* ---------------- navigation: one stack per tab ---------------- */
@@ -395,7 +429,45 @@ function ScoresScreen() {
           <optgroup label="Conferences">${CONFS[st.lg.key].map(([id, n]) => `<option value="${id}">${esc(n)}</option>`).join('')}</optgroup>
         </select></label>` : '';
     const sel = $('.grp', el); if (sel) sel.value = st.group[st.lg.key];
+    markDates();
   }
+
+  // Dim the days (or weeks) with no games for the chosen league + group.
+  function markDates() {
+    const lg = st.lg, g = lg.college ? st.group[lg.key] : 'all';
+    $('.dates', el).querySelectorAll('button').forEach(b => {
+      const key = b.dataset.day || `${b.dataset.type}-${b.dataset.week}`;
+      b.classList.toggle('off', dayHasGames(lg, key, g) === false);
+    });
+  }
+  // Load the strip's days in the background (3 at a time): from the chosen day forward, then back.
+  let sumRun = 0, sumAt = 0;
+  async function loadSums() {
+    const lg = st.lg, my = ++sumRun; sumAt = Date.now();
+    const btns = [...$('.dates', el).querySelectorAll('button')];
+    const at = Math.max(0, btns.findIndex(b => b.classList.contains('on')));
+    const order = btns.slice(at).concat(btns.slice(0, at).reverse());
+    const today = ymd(new Date());
+    const todo = order.map(b => b.dataset.day
+      ? { key: b.dataset.day, q: `dates=${b.dataset.day}`, past: b.dataset.day < today }
+      : { key: `${b.dataset.type}-${b.dataset.week}`, q: `seasontype=${b.dataset.type}&week=${b.dataset.week}` })
+      .filter(t => daySumStale(lg, t.key));
+    let i = 0, n = 0;
+    const worker = async () => {
+      while (i < todo.length && my === sumRun) {
+        const t = todo[i++];
+        try {
+          const d = await api(scoreboardURL(lg, t.q));
+          putDaySum(lg, t.key, d.events, t.past);
+          if (lg === st.lg) markDates();
+          if (++n % 6 === 0) saveDaySum();
+        } catch (e) {}
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+    saveDaySum();
+  }
+  let sumFor = null;
 
   el.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -429,8 +501,11 @@ function ScoresScreen() {
       const d = await api(scoreboardURL(lg, q));
       if (lg !== st.lg) return;                    // league changed while loading
       lastData = d;
+      if (lg.mode === 'day') putDaySum(lg, ymd(st.date), d.events, ymd(st.date) < ymd(new Date()));
+      if (lg.mode === 'week') putDaySum(lg, `${st.week[lg.key].type}-${st.week[lg.key].week}`, d.events);
       drawDates();
       s.render();
+      if (lg.mode !== 'event' && (sumFor !== lg.key || Date.now() - sumAt > 3600000)) { sumFor = lg.key; loadSums(); }
     } catch (e) {
       $('.sclist', el).innerHTML = `<div class="empty">Offline. Check your connection.</div>`;
     } finally { s.last = Date.now(); s.loading = false; }

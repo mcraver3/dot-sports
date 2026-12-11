@@ -104,6 +104,9 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .week { flex: none; min-width: 92px; height: 54px; padding: 0 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 14px; font-weight: 600; color: var(--dim2); position: relative; }
 .week small { color: var(--dim); font-weight: 500; font-size: 11px; margin-top: 2px; }
 .week.on { color: var(--text); }
+.day, .week { transition: opacity .2s; }
+.day.off, .week.off { opacity: .3; }
+.day.on.off, .week.on.off { opacity: .6; }
 .week.on::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 0; height: 3px; border-radius: 2px; background: var(--text); }
 
 /* ---------- score rows (stacked, ESPN) ---------- */
@@ -424,3 +427,6 @@ svg.court3d { width: calc(100% + 32px); margin: 0 -16px; display: block; }
 @media (prefers-color-scheme: light) {
   .thero { background: linear-gradient(180deg, color-mix(in srgb, var(--tc) 85%, #000) 0%, color-mix(in srgb, var(--tc) 65%, #000) 100%); }
 }
+
+/* Standings: conference picker */
+.confpick { margin: 12px 0 2px; }

@@ -5,10 +5,10 @@
 function StandingsScreen() {
   const s = stdScreen();
   const el = s.el;
-  const st = { lg: LG.cbb, view: null, bpage: null };
+  const st = { lg: LG.cbb, view: null, bpage: null, conf: {} };
   const cache = {};
   el.innerHTML = `<div class="title">Standings</div>
-    <div class="utabs">${LEAGUES.filter(l => l.key !== 'ufc').map(l => `<button class="ut" data-slg="${l.key}">${l.name}</button>`).join('')}</div>
+    <div class="utabs lgs">${LEAGUES.filter(l => l.key !== 'ufc').map(l => `<button class="ut" data-slg="${l.key}"><img class="lgl" src="${lgLogo(l)}" alt="" onerror="this.remove()">${l.name}</button>`).join('')}</div>
     <div class="sviews"></div><div class="slist"><div class="spin">LOADING</div></div>`;
   el.addEventListener('click', e => {
     const b = e.target.closest('[data-slg],[data-sv],[data-bpage]'); if (!b) return;
@@ -17,6 +17,11 @@ function StandingsScreen() {
     if (b.dataset.sv) st.view = b.dataset.sv;
     if (b.dataset.bpage) st.bpage = b.dataset.bpage;
     s.refresh();
+  });
+  // conference picker (college): one conference at a time
+  el.addEventListener('change', e => {
+    if (!e.target.classList.contains('confsel')) return;
+    st.conf[st.lg.key] = e.target.value; s.refresh();
   });
 
   s.refresh = async () => {
@@ -46,7 +51,12 @@ function StandingsScreen() {
         let groups = standingsGroups(cache[k].table);
         // your teams' groups first
         groups.sort((a, b) => (b.entries.some(e => isFav(lg.key, e.team.id)) ? 1 : 0) - (a.entries.some(e => isFav(lg.key, e.team.id)) ? 1 : 0));
-        h = groups.map(g => standingsTable(g, lg)).join('');
+        if (lg.college && groups.length) {
+          // a dropdown instead of every conference in one long list; starts on your team's conference
+          let cur = groups.find(g => g.name === st.conf[k]) || groups[0];
+          st.conf[k] = cur.name;
+          h = `<div class="confpick"><label class="pill drop on">${esc(cur.name)} <i>▾</i><select class="confsel">${groups.map(g => `<option value="${esc(g.name)}"${g === cur ? ' selected' : ''}>${esc(g.name)}</option>`).join('')}</select></label></div>` + standingsTable(cur, lg);
+        } else h = groups.map(g => standingsTable(g, lg)).join('');
       }
       $('.slist', el).innerHTML = h || `<div class="empty">No standings.</div>`;
     } catch (e) { $('.slist', el).innerHTML = `<div class="empty">Offline. Check your connection.</div>`; }
