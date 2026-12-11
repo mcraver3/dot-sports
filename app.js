@@ -5,7 +5,7 @@
 
 // Version check: when you open the app (or every few minutes), ask the site which version is current.
 // If it's newer than what's running, reload so changes show up without closing the app.
-const APP_VERSION = '16';
+const APP_VERSION = '17';
 // Light / dark follows the phone. Screens redraw when it changes.
 const LIGHT = () => window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches;
 if (window.matchMedia) matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
