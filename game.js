@@ -20,6 +20,7 @@ function GameScreen(id, lg) {
     else if (ds.drive) { openDrives.has(ds.drive) ? openDrives.delete(ds.drive) : openDrives.add(ds.drive); }
     else return;
     render();
+    if (ds.top) el.scrollTop = 0;
   });
 
   el.addEventListener('change', e => {
@@ -445,7 +446,8 @@ function GameScreen(id, lg) {
           <div class="n">${esc(x.athlete.shortName)}${x.athlete.jersey ? ' #' + esc(x.athlete.jersey) : ''}</div><div class="d">${esc(x.summary || '')}</div></div>` : `<div class="p${r ? ' r' : ''}"></div>`;
       return `<div class="leader">${p(pa)}<div class="c">${esc(cat.displayName)}</div>${p(ph, true)}</div>`;
     }).join('');
-    return rows ? `<div class="card"><h3>${season ? 'Season leaders' : 'Game leaders'}</h3>${rows}</div>` : '';
+    const full = !season && comp().status.type.state !== 'pre' ? `<button class="more" data-gtab="box" data-top="1">View Full Stats</button>` : '';
+    return rows ? `<div class="card"><h3>${season ? 'Season leaders' : 'Game leaders'}</h3>${rows}${full}</div>` : '';
   }
 
   /* ---------- team stats ---------- */
