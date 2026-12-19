@@ -5,7 +5,7 @@
 
 // Version check: when you open the app (or every few minutes), ask the site which version is current.
 // If it's newer than what's running, reload so changes show up without closing the app.
-const APP_VERSION = '18';
+const APP_VERSION = '19';
 // Light / dark follows the phone. Screens redraw when it changes.
 const LIGHT = () => window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches;
 if (window.matchMedia) matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
@@ -384,7 +384,7 @@ function HomeScreen() {
 function ScoresScreen() {
   const el = document.createElement('div');
   const s = { el, live: false, last: 0, loading: false };
-  const st = { lg: LG.cbb, date: new Date(), week: {}, cal: {}, group: { cbb: 'top25', cfb: 'top25' } };
+  const st = { lg: LG[(() => { try { return localStorage.getItem('scoresLg'); } catch (e) {} })()] || LG.cbb, date: new Date(), week: {}, cal: {}, group: { cbb: 'top25', cfb: 'top25' } };
   // College conference filter (ESPN conference ids; power conferences first, like ESPN)
   const CONFS = {
     cbb: [['2', 'ACC'], ['8', 'Big 12'], ['4', 'Big East'], ['7', 'Big Ten'], ['23', 'SEC'], ['1', 'America East'], ['62', 'American'], ['3', 'Atlantic 10'], ['46', 'ASUN'], ['5', 'Big Sky'], ['6', 'Big South'], ['9', 'Big West'], ['10', 'CAA'], ['11', 'CUSA'], ['45', 'Horizon'], ['12', 'Ivy League'], ['13', 'MAAC'], ['14', 'MAC'], ['16', 'MEAC'], ['18', 'Missouri Valley'], ['44', 'Mountain West'], ['19', 'NEC'], ['20', 'OVC'], ['21', 'Pac-12'], ['22', 'Patriot League'], ['24', 'SoCon'], ['25', 'Southland'], ['26', 'SWAC'], ['49', 'Summit League'], ['27', 'Sun Belt'], ['30', 'UAC'], ['29', 'WCC']],
@@ -471,7 +471,7 @@ function ScoresScreen() {
 
   el.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.lg) { st.lg = LG[b.dataset.lg]; st.date = new Date(); drawLeagues(); $('.sclist', el).innerHTML = '<div class="spin">LOADING</div>'; s.refresh(); }
+    if (b.dataset.lg) { st.lg = LG[b.dataset.lg]; try { localStorage.setItem('scoresLg', st.lg.key); } catch (e) {} st.date = new Date(); drawLeagues(); $('.sclist', el).innerHTML = '<div class="spin">LOADING</div>'; s.refresh(); }
     else if (b.dataset.day) { const v = b.dataset.day; st.date = new Date(+v.slice(0, 4), +v.slice(4, 6) - 1, +v.slice(6)); drawDates(); s.refresh(); }
     else if (b.dataset.week) { st.week[st.lg.key] = { type: b.dataset.type, week: b.dataset.week }; drawDates(); s.refresh(); }
 
